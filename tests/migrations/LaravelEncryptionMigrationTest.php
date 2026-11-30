@@ -203,9 +203,9 @@ class LaravelEncryptionMigrationTest extends PKPTestCase
     public function testInstallerRunsAllMigrationsForEveryInstalledVersion(): void
     {
         $migrations = [
+            PersistentIdColumnMigration::class,
             LaravelEncryptionMigration::class,
             DepositMigration::class,
-            PersistentIdColumnMigration::class,
             UniquePersistentIdMigration::class,
         ];
 
