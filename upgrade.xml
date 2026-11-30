@@ -3,6 +3,9 @@
 
 <install>
     <upgrade>
+        <migration class="APP\plugins\generic\dataverse\classes\migrations\PersistentIdColumnMigration" />
+    </upgrade>
+    <upgrade>
         <migration class="APP\plugins\generic\dataverse\classes\migrations\LaravelEncryptionMigration" />
     </upgrade>
     <upgrade>
