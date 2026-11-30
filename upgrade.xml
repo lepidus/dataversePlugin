@@ -3,6 +3,9 @@
 
 <install version="2.8.16.0">
     <migration
+        class="plugins.generic.dataverse.classes.migration.PersistentIdColumnMigration"
+    />
+    <migration
         class="plugins.generic.dataverse.classes.migration.APITokenEncryptionMigration"
     />
     <migration
