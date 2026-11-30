@@ -45,6 +45,7 @@ class DataverseMigration extends Migration
             });
         }
 
+        (new PersistentIdColumnMigration())->up();
         (new UniquePersistentIdMigration())->up();
     }
 }
