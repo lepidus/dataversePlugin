@@ -9,6 +9,9 @@
         class="plugins.generic.dataverse.classes.migration.DepositMigration"
     />
     <migration
+        class="plugins.generic.dataverse.classes.migration.PersistentIdColumnMigration"
+    />
+    <migration
         class="plugins.generic.dataverse.classes.migration.UniquePersistentIdMigration"
     />
 </install>
