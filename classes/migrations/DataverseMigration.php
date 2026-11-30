@@ -44,6 +44,7 @@ class DataverseMigration extends Migration
             });
         }
 
+        (new PersistentIdColumnMigration())->up();
         (new DepositMigration())->up();
         (new UniquePersistentIdMigration())->up();
         (new LaravelEncryptionMigration())->up();
