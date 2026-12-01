@@ -1,5 +1,6 @@
 <?php
 
+use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use PKP\tests\DatabaseTestCase;
 use APP\submission\Submission;
 use APP\decision\Decision;
@@ -383,6 +384,22 @@ class DataverseReportServiceTest extends DatabaseTestCase
         } finally {
             $this->deleteTestContext($otherContext);
         }
+    }
+
+    public function testDatasetFilesAreNotCountedWhileDataverseIsUnreachable(): void
+    {
+        $this->createTestSubmission(Submission::STATUS_QUEUED, null, true);
+        $reportService = $this->getMockBuilder(DataverseReportService::class)
+            ->setConstructorArgs([$this->context->getId(), DataverseStatsReport::OJS_APP_NAME])
+            ->onlyMethods(['getDataverseSearchBuilder'])
+            ->getMock();
+        $searchBuilder = $this->createMock(DataverseSearchBuilder::class);
+        $searchBuilder->method('addType')->willReturnSelf();
+        $searchBuilder->method('addFilterQuery')->willReturnSelf();
+        $searchBuilder->method('count')->willThrowException(DataverseException::unreachable());
+        $reportService->method('getDataverseSearchBuilder')->willReturn($searchBuilder);
+
+        $this->assertNull($reportService->countDatasetFiles());
     }
 
     public function testContextWithoutDatasetsHasNoFilesInDatasets(): void
