@@ -19,6 +19,8 @@ abstract class DataverseActions
     protected $cacheManager;
 
     protected const ONE_DAY_SECONDS = 24 * 60 * 60;
+    public const UNREACHABLE_CACHE_ID = 'dataverse_unreachable';
+    private const UNREACHABLE_SECONDS = 5 * 60;
     protected const UNAVAILABLE_MESSAGE = 'plugins.generic.dataverse.error.unavailable';
     protected const UNAVAILABLE_STATUS_CODE = 503;
 
@@ -119,10 +121,17 @@ abstract class DataverseActions
     {
         $options += ['allow_redirects' => ['strict' => true, 'on_redirect' => $this->refuseRedirectOutsideServer()]];
 
+        if ($operation === 'read' && $this->isMarkedUnreachable()) {
+            throw DataverseException::unreachable();
+        }
+
         try {
             return $this->client->request($method, $uri, $options);
         } catch (TransferException $e) {
             $exception = DataverseException::fromTransferException($e);
+            if ($exception->wasNotSent()) {
+                $this->markUnreachable();
+            }
             error_log(json_encode([
                 'component' => 'dataverse',
                 'operation' => $operation,
@@ -178,6 +187,30 @@ abstract class DataverseActions
     public function cacheDismiss()
     {
         return null;
+    }
+
+    private function getUnreachableCache()
+    {
+        if (is_null($this->contextId)) {
+            return null;
+        }
+
+        return $this->cacheManager->getFileCache($this->contextId, self::UNREACHABLE_CACHE_ID, [$this, 'cacheDismiss']);
+    }
+
+    private function isMarkedUnreachable(): bool
+    {
+        $cache = $this->getUnreachableCache();
+
+        return $cache && (int) $cache->getContents() > time();
+    }
+
+    private function markUnreachable(): void
+    {
+        $cache = $this->getUnreachableCache();
+        if ($cache) {
+            $cache->setEntireCache(time() + self::UNREACHABLE_SECONDS);
+        }
     }
 
 }
