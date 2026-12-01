@@ -5,6 +5,7 @@ namespace APP\plugins\generic\dataverse\classes\migrations;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use PKP\install\DowngradeNotSupportedException;
 
 class DepositMigration extends Migration
 {
@@ -21,5 +22,10 @@ class DepositMigration extends Migration
                 $table->foreign('submission_id')->references('submission_id')->on('submissions')->onDelete('cascade');
             });
         }
+    }
+
+    public function down(): void
+    {
+        throw new DowngradeNotSupportedException();
     }
 }

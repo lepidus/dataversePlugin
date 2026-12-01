@@ -8,6 +8,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PKP\install\DowngradeNotSupportedException;
 
 class UniquePersistentIdMigration extends Migration
 {
@@ -31,6 +32,11 @@ class UniquePersistentIdMigration extends Migration
         Schema::table('dataverse_studies', function (Blueprint $table) {
             $table->unique(['persistent_id'], self::INDEX_NAME);
         });
+    }
+
+    public function down(): void
+    {
+        throw new DowngradeNotSupportedException();
     }
 
     private function getDuplicatedPersistentIds(): array

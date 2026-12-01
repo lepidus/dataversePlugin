@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use PKP\config\Config;
 use PKP\core\PKPAppKey;
+use PKP\install\DowngradeNotSupportedException;
 
 class LaravelEncryptionMigration extends Migration
 {
@@ -40,6 +41,11 @@ class LaravelEncryptionMigration extends Migration
                 $this->updateToken($contextId, $convertedToken);
             }
         }
+    }
+
+    public function down(): void
+    {
+        throw new DowngradeNotSupportedException();
     }
 
     private function getStoredTokens(): Collection
