@@ -8,8 +8,10 @@ It is a work in progress, the current version is a MVP for OPS and OJS.
 
 The latest release of this plugin is compatible with the following PKP applications:
 
-* OPS 3.3.0
-* OJS 3.3.0
+* OPS 3.3.0-9 or later
+* OJS 3.3.0-9 or later
+
+Earlier 3.3.0 releases are not supported: saving research data relies on an authorization policy that OJS and OPS only include from 3.3.0-9.
 
 Using PHP between 7.3 and 8.1.
 
