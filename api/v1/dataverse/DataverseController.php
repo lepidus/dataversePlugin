@@ -13,16 +13,19 @@ use APP\plugins\generic\dataverse\classes\dataverseStudy\DataverseStudy;
 use APP\plugins\generic\dataverse\classes\entities\Dataset;
 use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\classes\facades\Repo;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DatasetDeleteNotification;
 use APP\plugins\generic\dataverse\classes\factories\SubmissionDatasetFactory;
 use APP\plugins\generic\dataverse\dataverseAPI\DataverseClient;
 use APP\submission\Submission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request as IlluminateRequest;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use PKP\core\PKPBaseController;
 use PKP\core\PKPRequest;
 use PKP\db\DAORegistry;
+use PKP\facades\Locale;
 use PKP\security\authorization\AuthorizationPolicy;
 use PKP\security\authorization\ContextAccessPolicy;
 use PKP\security\authorization\SubmissionAccessPolicy;
@@ -270,11 +273,19 @@ class DataverseController extends PKPBaseController
             ['workflowSubmissionId' => $submission->getId()]
         );
 
-        return __('emails.datasetDeleteNotification.body', [
-            'submissionTitle' => $submission->getCurrentPublication()->getLocalizedFullTitle(null, 'html'),
-            'dataStatementUrl' => $dataStatementUrl,
-            'dataverseName' => htmlspecialchars($dataverseClient->getDataverseCollectionActions()->get()->getName(), ENT_QUOTES),
-        ]);
+        $context = $request->getContext();
+        $email = new DatasetDeleteNotification(
+            $context,
+            $submission,
+            $dataverseClient->getDataverseCollectionActions()->get()->getName(),
+            $dataStatementUrl
+        );
+        $emailTemplate = Repo::emailTemplate()->getByKey($context->getId(), $email::getEmailTemplateKey());
+
+        return Mail::compileParams(
+            (string) $emailTemplate?->getLocalizedData('body'),
+            $email->getData(Locale::getLocale())
+        );
     }
 
     private function canAssociateDataset(): bool

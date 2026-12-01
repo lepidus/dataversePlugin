@@ -385,10 +385,12 @@ per context instead of going through `DataverseClient`.
 Recipients are site administrators, the context's default manager user group, and the context contact address,
 de-duplicated by email.
 
-`emailTemplates.xml` registers `DATAVERSE_TOKEN_EXPIRATION` (and `DATASET_DELETE_NOTIFICATION`), but the task
-only takes the **subject** from that template — the body is rendered directly from the
-`emails.dataverseTokenExpiration.body` locale string with `contextName`, `dataverseName` and
-`keyExpirationDate` parameters. Editing the installed email template in the UI will not change the body.
+`emailTemplates.xml` installs `DATAVERSE_TOKEN_EXPIRATION` and `DATASET_DELETE_NOTIFICATION`, and the mailables
+`classes/mail/mailables/DataverseTokenExpiration` and `DatasetDeleteNotification`, added through the `Mailer::Mailables`
+hook, list them in Settings › Emails. Both emails take the subject and the body from the installed template, so edits
+made there apply: the task sends the token template with `dataverseName` and `keyExpirationDate` (escaped by the
+mailable), and the delete form of the workflow panel is prefilled with the delete template compiled with
+`Mail::compileParams()`, as the core does for its own prefilled messages.
 
 ### Secrets
 

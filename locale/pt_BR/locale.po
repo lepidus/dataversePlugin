@@ -624,3 +624,12 @@ msgstr "Arquivos nos datasets"
 
 msgid "plugins.generic.dataverse.error.sourceFileMissing"
 msgstr "O arquivo {$fileName} selecionado para o depósito não está mais disponível. Reenvie-o antes de depositar os dados de pesquisa."
+
+msgid "plugins.generic.dataverse.emailVariable.dataverseName"
+msgstr "Nome da coleção do Dataverse"
+
+msgid "plugins.generic.dataverse.emailVariable.dataStatementUrl"
+msgstr "URL da submissão no fluxo editorial"
+
+msgid "plugins.generic.dataverse.emailVariable.keyExpirationDate"
+msgstr "Data de expiração do token da API do Dataverse"

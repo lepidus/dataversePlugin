@@ -9,6 +9,7 @@ use APP\core\Request;
 use PKP\db\DAORegistry;
 use PKP\security\Role;
 use PKP\mail\Mailable;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DatasetDeleteNotification;
 use Illuminate\Support\Facades\Mail;
 use PKP\notification\Notification;
 use APP\notification\NotificationManager;
@@ -489,7 +490,7 @@ class DatasetService extends DataverseService
         try {
             $emailTemplate = Repo::emailTemplate()->getByKey(
                 $context->getId(),
-                'DATASET_DELETE_NOTIFICATION'
+                DatasetDeleteNotification::getEmailTemplateKey()
             );
 
             if (is_null($emailTemplate)) {

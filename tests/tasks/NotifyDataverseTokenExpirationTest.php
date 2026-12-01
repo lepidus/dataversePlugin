@@ -1,6 +1,7 @@
 <?php
 
-use PKP\facades\Locale;
+use APP\core\Application;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DataverseTokenExpiration;
 use PKP\tests\PKPTestCase;
 use PKP\security\Role;
 use APP\plugins\generic\dataverse\classes\tasks\NotifyDataverseTokenExpiration;
@@ -59,24 +60,20 @@ class NotifyDataverseTokenExpirationTest extends PKPTestCase
 
     public function testCollectionNameCannotAddMarkupToTheEmail(): void
     {
-        Locale::registerPath(dirname(__DIR__, 2) . '/locale');
-        $task = $this->createTestableClass();
-        $context = new TestableContext(42, 'Primary Contact', 'contact@example.org');
+        $context = Application::getContextDAO()->newDataObject();
 
-        $body = $task->getEmailBody($context, '<a href="https://attacker.example">Renew here</a>', '2026-12-31');
+        $email = new DataverseTokenExpiration($context, '<a href="https://attacker.example">Renew here</a>', '2026-12-31');
 
-        $this->assertStringContainsString('&lt;a href=&quot;https://attacker.example&quot;&gt;Renew here&lt;/a&gt;', $body);
-        $this->assertStringNotContainsString('<a href="https://attacker.example">', $body);
+        $this->assertSame(
+            '&lt;a href=&quot;https://attacker.example&quot;&gt;Renew here&lt;/a&gt;',
+            $email->viewData['dataverseName']
+        );
+        $this->assertSame('2026-12-31', $email->viewData['keyExpirationDate']);
     }
 }
 
 class TestableNotifyDataverseTokenExpiration extends NotifyDataverseTokenExpiration
 {
-    public function getEmailBody($context, string $dataverseName, string $tokenExpirationDate): string
-    {
-        return $this->createEmailBody($context, $dataverseName, $tokenExpirationDate);
-    }
-
     public array $usersByRole = [];
     public array $managerUserGroups = [];
     public array $usersByUserGroup = [];

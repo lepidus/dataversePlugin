@@ -3,7 +3,6 @@
 namespace APP\plugins\generic\dataverse\classes\tasks;
 
 use PKP\scheduledTask\ScheduledTask;
-use PKP\mail\Mailable;
 use PKP\security\Role;
 use APP\core\Application;
 use APP\facades\Repo;
@@ -11,6 +10,7 @@ use APP\plugins\generic\dataverse\dataverseAPI\actions\DataverseCollectionAction
 use APP\plugins\generic\dataverse\classes\dataverseConfiguration\DataverseConfiguration;
 use APP\plugins\generic\dataverse\classes\dataverseConfiguration\DataverseConfigurationDAO;
 use APP\plugins\generic\dataverse\classes\exception\DataverseException;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DataverseTokenExpiration;
 use Illuminate\Support\Facades\Mail;
 use PKP\db\DAORegistry;
 use PKP\userGroup\UserGroup;
@@ -65,33 +65,20 @@ class NotifyDataverseTokenExpiration extends ScheduledTask
 
     private function sendNotificationEmail($collectionActions, $tokenExpirationDate, $context)
     {
-        $emailTemplate = Repo::emailTemplate()->getByKey(
-            $context->getId(),
-            'DATAVERSE_TOKEN_EXPIRATION'
-        );
-
         $recipients = $this->getNotificationRecipients($context);
         if (empty($recipients)) {
             return;
         }
 
-        $email = new Mailable();
+        $email = new DataverseTokenExpiration($context, $collectionActions->get()->getName(), $tokenExpirationDate);
+        $emailTemplate = Repo::emailTemplate()->getByKey($context->getId(), $email::getEmailTemplateKey());
+
         $email->from($context->getData('contactEmail'), $context->getData('contactName'));
         $email->to($recipients);
         $email->subject($emailTemplate->getLocalizedData('subject'));
-
-        $email->body($this->createEmailBody($context, $collectionActions->get()->getName(), $tokenExpirationDate));
+        $email->body($emailTemplate->getLocalizedData('body'));
 
         Mail::send($email);
-    }
-
-    protected function createEmailBody($context, string $dataverseName, string $tokenExpirationDate): string
-    {
-        return __('emails.dataverseTokenExpiration.body', [
-            'contextName' => htmlspecialchars($context->getLocalizedName(), ENT_QUOTES),
-            'dataverseName' => htmlspecialchars($dataverseName, ENT_QUOTES),
-            'keyExpirationDate' => $tokenExpirationDate
-        ]);
     }
 
     protected function getNotificationRecipients($context): array

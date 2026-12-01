@@ -19,6 +19,8 @@ use APP\plugins\generic\dataverse\classes\dispatchers\DataverseDispatcher;
 use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\classes\exception\PublishedDatasetException;
 use APP\plugins\generic\dataverse\classes\facades\Repo;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DatasetDeleteNotification;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DataverseTokenExpiration;
 use APP\plugins\generic\dataverse\classes\factories\SubmissionDatasetFactory;
 use APP\plugins\generic\dataverse\classes\observers\listeners\DatasetDepositOnSubmission;
 use APP\plugins\generic\dataverse\classes\observers\listeners\ProcessDataverseDecisionsActions;
@@ -39,6 +41,7 @@ class DataverseEventsDispatcher extends DataverseDispatcher
         Hook::add('Form::config::before', [$this, 'addDatasetPublishNoticeInPublishing']);
         Hook::add('Publication::publish', [$this, 'publishDeposit'], Hook::SEQUENCE_CORE);
         Hook::add('TemplateManager::display', [$this, 'editDecisions']);
+        Hook::add('Mailer::Mailables', [$this, 'addMailables']);
         Hook::add('LoadComponentHandler', [$this, 'setupDataverseComponentHandlers']);
         Hook::add('Publication::edit', [$this, 'updateDatasetOnPublicationUpdate']);
     }
@@ -208,6 +211,14 @@ class DataverseEventsDispatcher extends DataverseDispatcher
 
         $datasetService = new DatasetService();
         $datasetService->publish($submission, $study);
+    }
+
+    public function addMailables(string $hookName, array $params): bool
+    {
+        $mailables = $params[0];
+        $mailables->push(DatasetDeleteNotification::class, DataverseTokenExpiration::class);
+
+        return Hook::CONTINUE;
     }
 
     public function editDecisions(string $hookName, array $params): void
