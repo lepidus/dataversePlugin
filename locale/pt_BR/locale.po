@@ -258,6 +258,9 @@ msgstr ""
 "Deseja realmente publicar os dados de pesquisa relacionados a essa submissão? Esta ação não poderá ser desfeita.<br>"
 "Antes de continuar, certifique-se que são adequados para publicação em <a href=\"{$serverUrl}\" target=\"_new\">{$serverName}</a>.<br>"
 
+msgid "plugins.generic.dataverse.decision.researchDataUnavailable"
+msgstr "Não foi possível carregar os dados de pesquisa do Dataverse, então esta decisão não alterará o conjunto de dados. Erro retornado: {$error}"
+
 msgid "plugins.generic.dataverse.decision.selectDataFiles.name"
 msgstr "Selecionar Arquivos de Dados"
 

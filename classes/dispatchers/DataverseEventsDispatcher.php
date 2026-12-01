@@ -252,9 +252,7 @@ class DataverseEventsDispatcher extends DataverseDispatcher
                 return;
             }
         } catch (DataverseException $e) {
-            $templateMgr->assign([
-                'dataverseError' => 'Dataverse Error: ' . $e->getMessage(),
-            ]);
+            $this->addUnavailableResearchDataStep($templateMgr, $e);
             return;
         }
 
@@ -288,9 +286,7 @@ class DataverseEventsDispatcher extends DataverseDispatcher
 
             $rootDataverseCollection = $dataverseClient->getDataverseCollectionActions()->getRoot();
         } catch (DataverseException $e) {
-            $templateMgr->assign([
-                'dataverseError' => 'Dataverse Error: ' . $e->getMessage(),
-            ]);
+            $this->addUnavailableResearchDataStep($templateMgr, $e);
             return;
         }
 
@@ -324,7 +320,7 @@ class DataverseEventsDispatcher extends DataverseDispatcher
                 return;
             }
         } catch (DataverseException $e) {
-            error_log('Dataverse Error while editing Decline Decision: ' . $e->getMessage());
+            $this->addUnavailableResearchDataStep($templateMgr, $e);
             return;
         }
 
@@ -338,6 +334,30 @@ class DataverseEventsDispatcher extends DataverseDispatcher
 
         $decisionSteps = $templateMgr->getState('steps');
         $decisionSteps[] = $newDecisionStepForm->getState();
+        $templateMgr->setState(['steps' => $decisionSteps]);
+    }
+
+    private function addUnavailableResearchDataStep($templateMgr, DataverseException $e): void
+    {
+        error_log('Dataverse Error while editing a decision: ' . $e->getMessage());
+
+        $noticeForm = new FormComponent('researchDataUnavailable', '', FormComponent::ACTION_EMIT, []);
+        $noticeForm->addField(new \PKP\components\forms\FieldHTML('researchDataUnavailableNotice', [
+            'label' => __('plugins.generic.dataverse.researchData'),
+            'description' => __(
+                'plugins.generic.dataverse.decision.researchDataUnavailable',
+                $this->escapeHtmlParams(['error' => $e->getUserMessage()])
+            ),
+            'groupId' => 'default'
+        ]));
+
+        $decisionSteps = $templateMgr->getState('steps');
+        $decisionSteps[] = (new Form(
+            'researchDataUnavailable',
+            __('plugins.generic.dataverse.researchData'),
+            '',
+            $noticeForm
+        ))->getState();
         $templateMgr->setState(['steps' => $decisionSteps]);
     }
 

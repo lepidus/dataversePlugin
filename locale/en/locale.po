@@ -255,6 +255,9 @@ msgstr ""
 "Do you really want to publish the research data related to this submission? This action cannot be undone.<br>"
 "Before proceeding, make sure they are suitable for publication in <a href=\"{$serverUrl}\" target=\"_new\">{$serverName}</a>.<br>"
 
+msgid "plugins.generic.dataverse.decision.researchDataUnavailable"
+msgstr "The research data could not be loaded from Dataverse, so this decision will not change the dataset. Error returned: {$error}"
+
 msgid "plugins.generic.dataverse.decision.selectDataFiles.name"
 msgstr "Select Data Files"
 
