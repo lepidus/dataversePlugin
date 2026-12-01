@@ -225,6 +225,7 @@ class DataverseSettingsForm extends Form
             'root_dataverse_collection',
             'dataverse_licenses',
             'dataverse_required_metadata',
+            DataverseCollectionActions::UNREACHABLE_CACHE_ID,
         ];
 
         foreach ($cacheIds as $cacheId) {

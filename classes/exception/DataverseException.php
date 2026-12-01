@@ -46,6 +46,11 @@ class DataverseException extends Exception
         return self::serviceUnavailable($exception);
     }
 
+    public static function unreachable(): self
+    {
+        return new self(__(self::SERVICE_UNAVAILABLE_MESSAGE), self::UNAVAILABLE_STATUS_CODE);
+    }
+
     private static function serviceUnavailable(TransferException $exception): self
     {
         return new self(
@@ -76,7 +81,7 @@ class DataverseException extends Exception
         return $statusCode >= 400 && $statusCode < 500;
     }
 
-    private function wasNotSent(): bool
+    public function wasNotSent(): bool
     {
         $previous = $this->getPrevious();
         if (!$previous instanceof ConnectException) {

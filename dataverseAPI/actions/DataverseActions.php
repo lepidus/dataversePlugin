@@ -34,6 +34,8 @@ abstract class DataverseActions
     protected $client;
 
     protected const ONE_DAY_SECONDS = 24 * 60 * 60;
+    public const UNREACHABLE_CACHE_ID = 'dataverse_unreachable';
+    private const UNREACHABLE_SECONDS = 5 * 60;
     private const MAX_DOWNLOAD_REDIRECTS = 5;
     private const DEFAULT_REQUEST_TIMEOUTS = [
         'read' => 15,
@@ -87,13 +89,19 @@ abstract class DataverseActions
             : Cache::get(self::getCacheKey($cacheId, $this->contextId));
     }
 
-    protected function putCached(string $cacheId, $contents): void
+    protected function putCached(string $cacheId, $contents, ?int $seconds = self::ONE_DAY_SECONDS): void
     {
         if (is_null($this->contextId)) {
             return;
         }
 
-        Cache::put(self::getCacheKey($cacheId, $this->contextId), $contents, self::ONE_DAY_SECONDS);
+        $key = self::getCacheKey($cacheId, $this->contextId);
+        if (is_null($seconds)) {
+            Cache::forever($key, $contents);
+            return;
+        }
+
+        Cache::put($key, $contents, $seconds);
     }
 
     public function createNativeAPIURI(array $pathParams, array $queryParams = []): string
@@ -355,10 +363,17 @@ abstract class DataverseActions
         $operation = $this->getRequestOperation($method, $uri);
         $options += ['connect_timeout' => 5, 'timeout' => $this->getRequestTimeout($operation)];
 
+        if ($operation === 'read' && $this->getCached(self::UNREACHABLE_CACHE_ID)) {
+            throw DataverseException::unreachable();
+        }
+
         try {
             $response = $this->client->request($method, $uri, $options);
         } catch (TransferException $e) {
             $exception = DataverseException::fromTransferException($e);
+            if ($exception->wasNotSent()) {
+                $this->putCached(self::UNREACHABLE_CACHE_ID, true, self::UNREACHABLE_SECONDS);
+            }
             error_log(json_encode([
                 'component' => 'dataverse',
                 'operation' => $operation,

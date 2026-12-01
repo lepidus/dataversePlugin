@@ -190,7 +190,13 @@ never with the Guzzle message, which carries the request URL and therefore the s
 Failures throw `DataverseException`, logged as a JSON line with the operation and
 `getFailureCategory()` (`timeout`, `connection`, `authentication` or `http`) and the HTTP status Dataverse returned, if any. A timeout means the outcome is unknown,
 not that the operation failed. Callers are expected to catch it and degrade gracefully — an unreachable
-Dataverse should produce a notice or a disabled tab, never a fatal error. `packagers/NativeAPIDatasetPackager`
+Dataverse should produce a notice or a disabled tab, never a fatal error. A request that never reached Dataverse
+(`DataverseException::wasNotSent()`) marks the server unreachable for that context for 5 minutes (`dataverse_unreachable`
+in the cache, cleared when the settings are saved): meanwhile reads (`GET`, not downloads) fail at once with the
+unavailable error instead of waiting for the connection limit on every page, while writes are still sent. The
+`Schema::get::submission` hook, which runs on almost every request, public pages included, reads only the names of the
+collection's required fields, kept in the cache without expiry (`getRequiredMetadataFieldNames()`) and refreshed whenever
+the required metadata is fetched; it reaches Dataverse only when that entry is missing. `packagers/NativeAPIDatasetPackager`
 serializes a `Dataset` into the JSON the Native API expects; `search/DataverseSearchBuilder` builds search queries.
 
 `DatasetFileActions::add()` polls the dataset's `Ingest` locks (up to 30 s, on the monotonic clock) before every upload,
