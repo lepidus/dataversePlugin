@@ -5,6 +5,7 @@ namespace APP\plugins\generic\dataverse;
 use PKP\form\Form;
 use PKP\plugins\Plugin;
 use APP\core\Application;
+use APP\plugins\generic\dataverse\dataverseAPI\actions\DataverseActions;
 use PKP\cache\CacheManager;
 use PKP\cache\FileCache;
 use APP\template\TemplateManager;
@@ -229,8 +230,8 @@ class DataverseSettingsForm extends Form
 
     private function flushCache(): void
     {
-        $cache = $this->getCache('dataverse_required_metadata');
-        $cache->flush();
+        $this->getCache('dataverse_required_metadata')->flush();
+        $this->getCache(DataverseActions::UNREACHABLE_CACHE_ID)->flush();
     }
 
     private function getCache(string $cacheId)

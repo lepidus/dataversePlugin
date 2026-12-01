@@ -119,9 +119,27 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
             $dataverseRequiredMetadata = $this->extractRequiredMetadata($metadataBlocks);
 
             $cache->setEntireCache($dataverseRequiredMetadata);
+            $this->getRequiredMetadataFieldNamesCache()->setEntireCache(
+                array_column($this->getFlattenedFields($dataverseRequiredMetadata), 'name')
+            );
         }
 
         return $dataverseRequiredMetadata;
+    }
+
+    public function getRequiredMetadataFieldNames(): array
+    {
+        return $this->getRequiredMetadataFieldNamesCache()->getContents()
+            ?? array_column($this->getFlattenedFields($this->getRequiredMetadata()), 'name');
+    }
+
+    private function getRequiredMetadataFieldNamesCache()
+    {
+        return $this->cacheManager->getFileCache(
+            $this->contextId,
+            'dataverse_required_metadata_field_names',
+            [$this, 'cacheDismiss']
+        );
     }
 
     public function publish(): void

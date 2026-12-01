@@ -81,11 +81,9 @@ class DataverseEventsDispatcher extends DataverseDispatcher
 
         try {
             $dataverseClient = new DataverseClient();
-            $dataverseCollectionActions = $dataverseClient->getDataverseCollectionActions();
-            $requiredMetadata = $dataverseCollectionActions->getRequiredMetadata();
-            $metadataFields = $dataverseCollectionActions->getFlattenedFields($requiredMetadata);
-            foreach ($metadataFields as $field) {
-                $schema->properties->{'dataset' . ucfirst($field['name'])} = (object) [
+            $fieldNames = $dataverseClient->getDataverseCollectionActions()->getRequiredMetadataFieldNames();
+            foreach ($fieldNames as $fieldName) {
+                $schema->properties->{'dataset' . ucfirst($fieldName)} = (object) [
                     'type' => 'string',
                     'apiSummary' => true,
                     'validation' => ['nullable'],
