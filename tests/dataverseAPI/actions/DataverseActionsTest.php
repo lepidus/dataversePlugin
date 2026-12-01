@@ -112,7 +112,7 @@ class DataverseActionsTest extends PKPTestCase
 
     public function testConfiguredTimeoutRejectsInvalidBudgets(): void
     {
-        $config = & \PKP\config\Config::getData();
+        $config = &\PKP\config\Config::getData();
         $original = $config['dataverse'] ?? null;
         $observed = [];
         try {
