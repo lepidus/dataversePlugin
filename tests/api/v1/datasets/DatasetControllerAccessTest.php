@@ -41,6 +41,7 @@ use PKP\user\User;
 class DatasetControllerAccessTest extends PKPTestCase
 {
     private const STUDY_ID = 7;
+    private const OTHER_SUBMISSION_STUDY_ID = 8;
     private const DATASET_FILE_ID = 2025434;
     private const OTHER_DATASET_FILE_ID = 9999999;
 
@@ -72,6 +73,11 @@ class DatasetControllerAccessTest extends PKPTestCase
 
         $studyRepository = Mockery::mock(DataverseStudyRepository::class);
         $studyRepository->shouldReceive('get')->with(self::STUDY_ID)->andReturn($this->study);
+        $otherSubmissionStudy = new DataverseStudy();
+        $otherSubmissionStudy->setId(self::OTHER_SUBMISSION_STUDY_ID);
+        $otherSubmissionStudy->setSubmissionId(99);
+        $otherSubmissionStudy->setPersistentId('doi:10.5072/FK2/OTHER');
+        $studyRepository->shouldReceive('get')->with(self::OTHER_SUBMISSION_STUDY_ID)->andReturn($otherSubmissionStudy);
         app()->instance(DataverseStudyRepository::class, $studyRepository);
 
         $this->mockContextRequest(false);
@@ -151,6 +157,34 @@ class DatasetControllerAccessTest extends PKPTestCase
         $reviewAssignment->setDateConfirmed($accepted ? '2026-10-01 10:00:00' : null);
 
         return $reviewAssignment;
+    }
+
+    public static function studyActions(): array
+    {
+        return [
+            'get' => ['GET', 'get'],
+            'edit' => ['PUT', 'edit'],
+            'delete' => ['DELETE', 'delete'],
+            'disassociate' => ['PUT', 'disassociate'],
+            'publish' => ['PUT', 'publish'],
+            'download a file' => ['GET', 'downloadFile'],
+            'delete a file' => ['DELETE', 'deleteFile'],
+        ];
+    }
+
+    #[DataProvider('studyActions')]
+    public function testStudyOfAnotherSubmissionIsNotFound(string $method, string $action): void
+    {
+        Mockery::mock('overload:' . DataverseClient::class)->shouldNotReceive('getDatasetActions', 'getDatasetFileActions');
+        Mockery::mock('overload:' . DatasetService::class)->shouldNotReceive('update', 'delete', 'disassociate', 'publish');
+        Mockery::mock('overload:' . DatasetFileService::class)->shouldNotReceive('delete');
+
+        $request = $this->createRequest(
+            $method,
+            '/datasets/' . self::OTHER_SUBMISSION_STUDY_ID . '/x?fileId=' . self::DATASET_FILE_ID
+        );
+
+        $this->assertSame(404, $this->createController()->{$action}($request)->getStatusCode());
     }
 
     public function testFailedDownloadReturnsTheDataverseError(): void
