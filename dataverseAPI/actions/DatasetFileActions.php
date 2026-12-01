@@ -88,7 +88,14 @@ class DatasetFileActions extends DataverseActions implements DatasetFileActionsI
             ],
         ];
 
-        $response = $this->nativeAPIRequest('POST', $uri, $options);
+        try {
+            $response = $this->nativeAPIRequest('POST', $uri, $options);
+        } catch (DataverseException $e) {
+            if ($e->wasRejected()) {
+                throw new UploadNotSentException($filename, $e);
+            }
+            throw $e;
+        }
         $content = json_decode((string) $response->getBody(), true);
         $files = $content['data']['files'] ?? [];
         if (!is_array($files) || !$files) {

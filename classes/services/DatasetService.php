@@ -48,6 +48,7 @@ class DatasetService extends DataverseService
     {
         $dataverseClient = new DataverseClient();
         $files = array_values($dataset->getFiles());
+        $packager = null;
         try {
             $completed = DB::table('dataverse_deposits')->where('submission_id', $submission->getId())
                 ->where('state', 'complete')->first();
@@ -81,12 +82,13 @@ class DatasetService extends DataverseService
             if (!$manifest) {
                 throw new \RuntimeException('The deposit has no source files.');
             }
+            $packager = $dataverseClient->getDatasetActions()->createPackage($dataset);
             $workflow = new DepositWorkflow(new DepositRepository());
             $workflow->run(
                 $submission->getId(),
                 $manifest,
-                function () use ($dataverseClient, $dataset): string {
-                    return $dataverseClient->getDatasetActions()->create($dataset)->getPersistentId();
+                function () use ($dataverseClient, $packager): string {
+                    return $dataverseClient->getDatasetActions()->createFromPackage($packager)->getPersistentId();
                 },
                 function (string $persistentId, int $key) use ($dataverseClient, $files): array {
                     $file = $files[$key];
@@ -116,9 +118,16 @@ class DatasetService extends DataverseService
             ];
         } catch (\Throwable $e) {
             $operation = null;
+            $message = 'plugins.generic.dataverse.error.depositPending';
+            $params = ['error' => __($message)];
             try {
                 $operation = DB::table('dataverse_deposits')->where('submission_id', $submission->getId())->first();
-                $this->registerAndNotifyError($submission, 'plugins.generic.dataverse.error.depositPending', ['error' => get_class($e)]);
+                $outcomeIsUnknown = in_array($operation->state ?? null, ['creating', 'uploading'], true);
+                if ($e instanceof DataverseException && !$outcomeIsUnknown) {
+                    $message = 'plugins.generic.dataverse.error.datasetDeposit';
+                    $params = ['error' => $e->getMessage()];
+                }
+                $this->registerAndNotifyError($submission, $message, $params);
             } catch (\Throwable $reportingError) {
                 error_log('Dataverse deposit reporting failed: submission=' . $submission->getId()
                     . ' exception=' . get_class($reportingError));
@@ -130,9 +139,11 @@ class DatasetService extends DataverseService
                 . ' exception=' . get_class($e));
             return [
                 'status' => 'Error',
-                'message' => 'plugins.generic.dataverse.error.depositPending',
-                'messageParams' => ['error' => __('plugins.generic.dataverse.error.depositPending')],
+                'message' => $message,
+                'messageParams' => $params,
             ];
+        } finally {
+            $packager?->clear();
         }
         $this->clearDepositedDrafts($submission->getId(), $manifest);
         return ['status' => 'Success'];

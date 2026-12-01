@@ -159,18 +159,35 @@ class DatasetActions extends DataverseActions implements DatasetActionsInterface
 
     public function create(Dataset $dataset): DatasetIdentifier
     {
-        $packager = new NativeAPIDatasetPackager($dataset);
+        $packager = $this->createPackage($dataset);
         try {
-            $packager->createDatasetPackage();
-            $uri = $this->getCurrentDataverseURI() . '/datasets';
-            $options = [
-                'headers' => ['Content-Type' => 'application/json'],
-                'body' => Utils::tryFopen($packager->getPackagePath(), 'rb')
-            ];
-            $response = $this->nativeAPIRequest('POST', $uri, $options);
+            return $this->createFromPackage($packager);
         } finally {
             $packager->clear();
         }
+    }
+
+    public function createPackage(Dataset $dataset): NativeAPIDatasetPackager
+    {
+        $packager = new NativeAPIDatasetPackager($dataset);
+        try {
+            $packager->createDatasetPackage();
+        } catch (\Throwable $e) {
+            $packager->clear();
+            throw $e;
+        }
+
+        return $packager;
+    }
+
+    public function createFromPackage(NativeAPIDatasetPackager $packager): DatasetIdentifier
+    {
+        $uri = $this->getCurrentDataverseURI() . '/datasets';
+        $options = [
+            'headers' => ['Content-Type' => 'application/json'],
+            'body' => Utils::tryFopen($packager->getPackagePath(), 'rb')
+        ];
+        $response = $this->nativeAPIRequest('POST', $uri, $options);
 
         $jsonContent = json_decode($response->getBody(), true);
         $datasetIdentifier = new DatasetIdentifier();

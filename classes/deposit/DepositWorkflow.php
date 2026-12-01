@@ -2,6 +2,7 @@
 
 namespace APP\plugins\generic\dataverse\classes\deposit;
 
+use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\classes\exception\UploadNotSentException;
 use RuntimeException;
 
@@ -28,7 +29,14 @@ class DepositWorkflow
         $persistentId = $operation['persistent_id'];
         if ($state === 'reserved') {
             $this->repository->transition($submissionId, 'reserved', 'creating');
-            $persistentId = $create();
+            try {
+                $persistentId = $create();
+            } catch (DataverseException $e) {
+                if ($e->wasRejected()) {
+                    $this->repository->transition($submissionId, 'creating', 'retired');
+                }
+                throw $e;
+            }
             if (!is_string($persistentId) || $persistentId === '') {
                 throw new RuntimeException('The dataset creation response has no persistent identifier.');
             }
