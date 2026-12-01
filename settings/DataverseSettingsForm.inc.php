@@ -3,6 +3,7 @@
 import('plugins.generic.dataverse.classes.exception.DataverseException');
 
 import('lib.pkp.classes.form.Form');
+import('lib.pkp.classes.cache.CacheManager');
 import('plugins.generic.dataverse.classes.DataEncryption');
 import('plugins.generic.dataverse.classes.dataverseConfiguration.DataverseConfigurationDAO');
 import('plugins.generic.dataverse.dataverseAPI.actions.DataverseCollectionActions');
@@ -34,6 +35,13 @@ class DataverseSettingsForm extends Form
             'dataverseUrl',
             FORM_VALIDATOR_REQUIRED_VALUE,
             'plugins.generic.dataverse.settings.dataverseUrlRequired'
+        ));
+        $this->addCheck(new FormValidatorCustom(
+            $this,
+            'dataverseUrl',
+            FORM_VALIDATOR_REQUIRED_VALUE,
+            'plugins.generic.dataverse.settings.dataverseUrlFormat',
+            [$this, 'isCollectionUrl']
         ));
         $this->addCheck(new FormValidator(
             $this,
@@ -137,7 +145,12 @@ class DataverseSettingsForm extends Form
 
     private function hasHttpsServer(DataverseConfiguration $configuration): bool
     {
-        return preg_match('/^https:\/\/[^\/]+\//', $configuration->getDataverseUrl()) === 1;
+        return $this->isCollectionUrl($configuration->getDataverseUrl());
+    }
+
+    public function isCollectionUrl(string $dataverseUrl): bool
+    {
+        return preg_match('/^https:\/\/[^\/]+\//', $dataverseUrl) === 1;
     }
 
     private function getStoredConfiguration(): DataverseConfiguration
@@ -172,6 +185,11 @@ class DataverseSettingsForm extends Form
         foreach (self::CONFIG_VARS as $configVar => $type) {
             $this->plugin->updateSetting($this->contextId, $configVar, $this->getData($configVar), $type);
         }
+        CacheManager::getManager()
+            ->getFileCache($this->contextId, DataverseActions::UNREACHABLE_CACHE_ID, function () {
+                return null;
+            })
+            ->flush();
         parent::execute(...$functionArgs);
     }
 
@@ -194,6 +212,10 @@ class DataverseSettingsForm extends Form
 
     public function validateConfiguration(): bool
     {
+        if (!$this->isCollectionUrl((string) $this->getData('dataverseUrl'))) {
+            return true;
+        }
+
         $configuration = new DataverseConfiguration();
         $configuration->setDataverseUrl($this->getData('dataverseUrl'));
         $configuration->setApiToken($this->getData('apiToken'));
