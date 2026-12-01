@@ -37,7 +37,6 @@ class DataStatementForm extends FormComponent
         ->addField(new FieldControlledVocabUrl('dataStatementUrls', [
             'label' => __('plugins.generic.dataverse.dataStatement.repoAvailable.urls'),
             'description' => __('plugins.generic.dataverse.dataStatement.repoAvailable.urls.description'),
-            'isRequired' => true,
             'apiUrl' => $vocabApiUrl,
             'value' => $publication->getData('dataStatementUrls') ?? [],
         ]))
@@ -45,7 +44,6 @@ class DataStatementForm extends FormComponent
             'label' => __('plugins.generic.dataverse.dataStatement.publiclyUnavailable.reason'),
             'description' => __('plugins.generic.dataverse.dataStatement.publiclyUnavailable.reason.description'),
             'isMultilingual' => true,
-            'isRequired' => true,
             'value' => $publication->getData('dataStatementReason'),
             'size' => 'large'
         ]));
