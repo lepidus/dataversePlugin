@@ -1,11 +1,14 @@
 <?php
 
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\TransferException;
 
 class DataverseException extends Exception
 {
     public const AUTH_ERROR_STATUS_CODE = 401;
     private const UNAVAILABLE_STATUS_CODE = 503;
+    private const CURL_TIMEOUT_ERRNO = 28;
+    private const CURL_ERRNOS_BEFORE_SENDING = [5, 6, 7, 35];
     private const AUTHENTICATION_ERROR_MESSAGE = 'plugins.generic.dataverse.error.exception.invalidToken';
     private const SERVICE_UNAVAILABLE_MESSAGE = 'plugins.generic.dataverse.error.exception.unavailable';
 
@@ -40,6 +43,55 @@ class DataverseException extends Exception
             self::UNAVAILABLE_STATUS_CODE,
             $exception
         );
+    }
+
+    public static function unreachable(): self
+    {
+        return new self(__(self::SERVICE_UNAVAILABLE_MESSAGE), self::UNAVAILABLE_STATUS_CODE);
+    }
+
+    public function wasRejected(): bool
+    {
+        $previous = $this->getPrevious();
+        if ($previous instanceof DataverseException) {
+            return $previous->wasRejected();
+        }
+
+        return $this->hasClientErrorResponse() || $this->wasNotSent();
+    }
+
+    private function hasClientErrorResponse(): bool
+    {
+        $previous = $this->getPrevious();
+        if (
+            !$previous instanceof TransferException
+            || !method_exists($previous, 'hasResponse')
+            || !$previous->hasResponse()
+        ) {
+            return false;
+        }
+
+        $statusCode = $previous->getResponse()->getStatusCode();
+
+        return $statusCode >= 400 && $statusCode < 500;
+    }
+
+    public function wasNotSent(): bool
+    {
+        $previous = $this->getPrevious();
+        if (!$previous instanceof ConnectException) {
+            return false;
+        }
+
+        $handlerContext = $previous->getHandlerContext();
+        $errno = $handlerContext['errno'] ?? null;
+        if (in_array($errno, self::CURL_ERRNOS_BEFORE_SENDING, true)) {
+            return true;
+        }
+
+        return $errno === self::CURL_TIMEOUT_ERRNO
+            && isset($handlerContext['pretransfer_time'])
+            && (float) $handlerContext['pretransfer_time'] === 0.0;
     }
 
     public function getFailureCategory(): string

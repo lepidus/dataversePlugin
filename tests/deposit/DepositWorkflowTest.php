@@ -1,9 +1,20 @@
 <?php
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 
 import('plugins.generic.dataverse.classes.deposit.DepositRepository');
 import('plugins.generic.dataverse.classes.deposit.DepositWorkflow');
+import('plugins.generic.dataverse.classes.dataverseConfiguration.DataverseConfiguration');
+import('plugins.generic.dataverse.classes.exception.DataverseException');
+import('plugins.generic.dataverse.classes.exception.UploadNotSentException');
+import('plugins.generic.dataverse.dataverseAPI.actions.DatasetFileActions');
 
 class MemoryDepositRepository extends DepositRepository
 {
@@ -15,7 +26,7 @@ class MemoryDepositRepository extends DepositRepository
 
     public function reserve(int $submissionId, array $manifest): array
     {
-        if ($this->operation === null) {
+        if ($this->operation === null || $this->operation['state'] === 'retired') {
             $this->operation = [
                 'state' => 'reserved',
                 'persistent_id' => null,
@@ -48,6 +59,111 @@ class DepositWorkflowTest extends TestCase
 {
     /** @var array<int, array<string, int|string>> */
     private $manifest = [['sourceId' => 4, 'sha256' => 'abc', 'size' => 12, 'name' => 'data.zip']];
+
+    public function testUploadRejectedByDataverseCanBeTriedAgainOnTheSameDataset(): void
+    {
+        $configuration = new DataverseConfiguration();
+        $configuration->setDataverseUrl('https://example.test/dataverse/test');
+        $configuration->setAPIToken('test-token');
+        $actions = new DatasetFileActions($configuration, new Client(['handler' => HandlerStack::create(new MockHandler([
+            new Response(400, [], '{"message":"File exceeds the size limit"}'),
+            new Response(200, [], '{"data":{"files":[{"dataFile":{"id":10}}]}}'),
+        ]))]));
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $creates = 0;
+        $create = function () use (&$creates): string {
+            $creates++;
+            return 'doi:10.1234/ABC';
+        };
+        $upload = function ($doi) use ($actions): array {
+            return $actions->add($doi, 'data.zip', __FILE__);
+        };
+
+        try {
+            $workflow->run(1, $this->manifest, $create, $upload, function () {
+                $this->fail('Complete');
+            });
+            $this->fail('Dataverse rejected the upload');
+        } catch (UploadNotSentException $e) {
+            $this->assertSame('ready', $repository->operation['state']);
+            $this->assertSame('data.zip', $e->getFileName());
+        }
+        $workflow->run(1, $this->manifest, $create, $upload, function () {
+        });
+
+        $this->assertSame('complete', $repository->operation['state']);
+        $this->assertSame(1, $creates);
+    }
+
+    public function creationsThatDidNotCreateADataset(): array
+    {
+        $request = new Request('POST', 'https://example.test/api/dataverses/test/datasets');
+
+        return [
+            'rejected by Dataverse' => [
+                new ClientException('rejected', $request, new Response(400, [], '{"message":"Invalid license"}')),
+            ],
+            'Dataverse unreachable' => [new ConnectException('refused', $request, null, ['errno' => 7])],
+        ];
+    }
+
+    /**
+     * @dataProvider creationsThatDidNotCreateADataset
+     */
+    public function testCreationThatDidNotCreateADatasetCanBeTriedAgain(Throwable $failure): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $creates = 0;
+        $create = function () use (&$creates, $failure): string {
+            $creates++;
+            if ($creates === 1) {
+                throw DataverseException::fromTransferException($failure);
+            }
+            return 'doi:10.1234/ABC';
+        };
+        $upload = function (): array {
+            return [['id' => 10]];
+        };
+
+        try {
+            $workflow->run(1, $this->manifest, $create, $upload, function () {
+                $this->fail('Complete');
+            });
+            $this->fail('The dataset was not created');
+        } catch (DataverseException $e) {
+            $this->assertSame('retired', $repository->operation['state']);
+        }
+        $workflow->run(1, $this->manifest, $create, $upload, function () {
+        });
+
+        $this->assertSame('complete', $repository->operation['state']);
+        $this->assertSame(2, $creates);
+    }
+
+    public function testTimeoutAfterTheCreationWasSentNeedsReconciliation(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $request = new Request('POST', 'https://example.test/api/dataverses/test/datasets');
+        $create = function () use ($request): string {
+            throw DataverseException::fromTransferException(
+                new ConnectException('timeout', $request, null, ['errno' => 28, 'pretransfer_time' => 0.2])
+            );
+        };
+
+        try {
+            $workflow->run(1, $this->manifest, $create, function () {
+                $this->fail('Upload');
+            }, function () {
+                $this->fail('Complete');
+            });
+        } catch (DataverseException $e) {
+        }
+
+        $this->assertSame('creating', $repository->operation['state']);
+    }
 
     public function testLostCreateResponseDoesNotCreateAgain(): void
     {

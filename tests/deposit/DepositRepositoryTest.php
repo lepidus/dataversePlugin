@@ -4,6 +4,7 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 
 import('lib.pkp.tests.DatabaseTestCase');
 import('plugins.generic.dataverse.classes.deposit.DepositRepository');
+import('plugins.generic.dataverse.classes.dataverseStudy.DataverseStudyDAO');
 import('plugins.generic.dataverse.classes.services.DatasetService');
 import('plugins.generic.dataverse.classes.dispatchers.DataStatementDispatcher');
 import('plugins.generic.dataverse.DataversePlugin');
@@ -122,6 +123,34 @@ class DepositRepositoryTest extends DatabaseTestCase
         ]);
         $this->expectException(RuntimeException::class);
         $repository->reserve($this->submissionId, []);
+    }
+
+    private function insertStudy(string $persistentId): void
+    {
+        Capsule::table('dataverse_studies')->insert([
+            'submission_id' => $this->submissionId,
+            'edit_uri' => '', 'edit_media_uri' => '', 'statement_uri' => '', 'persistent_uri' => '',
+            'persistent_id' => $persistentId,
+        ]);
+    }
+
+    public function testDatasetMissingFromDataverseCanBeDepositedAgain(): void
+    {
+        $repository = new DepositRepository();
+        $repository->reserve($this->submissionId, []);
+        $repository->transition($this->submissionId, 'reserved', 'ready');
+        $repository->complete($this->submissionId, function () {
+            $this->insertStudy('doi:10.1234/GONE');
+        });
+        DAORegistry::registerDAO('DataverseStudyDAO', new DataverseStudyDAO());
+        $study = DAORegistry::getDAO('DataverseStudyDAO')->getStudyBySubmissionId($this->submissionId);
+
+        (new DatasetService())->removeMissingDataset($study);
+
+        $this->assertNull(DAORegistry::getDAO('DataverseStudyDAO')->getStudyBySubmissionId($this->submissionId));
+        $this->assertSame('retired', Capsule::table('dataverse_deposits')
+            ->where('submission_id', $this->submissionId)->value('state'));
+        $this->assertSame('reserved', (new DepositRepository())->reserve($this->submissionId, [])['state']);
     }
 
     public function testUnknownMutationCannotBeRetired(): void

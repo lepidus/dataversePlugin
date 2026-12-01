@@ -1,5 +1,8 @@
 <?php
 
+import('plugins.generic.dataverse.classes.exception.DataverseException');
+import('plugins.generic.dataverse.classes.exception.UploadNotSentException');
+
 /** Persist intent before each remote mutation. An unconfirmed mutation is never repeated. */
 class DepositWorkflow
 {
@@ -24,7 +27,14 @@ class DepositWorkflow
         $persistentId = $operation['persistent_id'];
         if ($state === 'reserved') {
             $this->repository->transition($submissionId, 'reserved', 'creating');
-            $persistentId = $create();
+            try {
+                $persistentId = $create();
+            } catch (DataverseException $e) {
+                if ($e->wasRejected()) {
+                    $this->repository->transition($submissionId, 'creating', 'retired');
+                }
+                throw $e;
+            }
             if (!is_string($persistentId) || $persistentId === '') {
                 throw new RuntimeException('The dataset creation response has no persistent identifier.');
             }
@@ -40,7 +50,12 @@ class DepositWorkflow
                 continue;
             }
             $this->repository->transition($submissionId, 'ready', 'uploading');
-            $receipt = $upload($persistentId, $key);
+            try {
+                $receipt = $upload($persistentId, $key);
+            } catch (UploadNotSentException $e) {
+                $this->repository->transition($submissionId, 'uploading', 'ready');
+                throw $e;
+            }
             if (!$receipt) {
                 throw new RuntimeException('The file upload response has no receipt.');
             }

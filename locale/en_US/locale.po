@@ -168,6 +168,9 @@ msgstr "Error depositing research data to Dataverse: {$error}<br>"
 msgid "plugins.generic.dataverse.error.depositPending"
 msgstr "The deposit has not been confirmed. Contact the journal to check the existing deposit before trying again."
 
+msgid "plugins.generic.dataverse.error.depositPending.author"
+msgstr "The deposit has not been confirmed. Contact the journal to check the existing deposit before trying again.<br>"
+
 msgid "plugins.generic.dataverse.error.researchDataFileMissing"
 msgstr "Research data files no longer available: {$fileNames}. Delete them and upload them again before submitting the research data."
 

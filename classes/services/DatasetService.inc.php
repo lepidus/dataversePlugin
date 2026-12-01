@@ -1,6 +1,7 @@
 <?php
 
 import('plugins.generic.dataverse.classes.exception.DataverseException');
+import('plugins.generic.dataverse.classes.exception.UploadNotSentException');
 
 import('plugins.generic.dataverse.classes.services.DataverseService');
 import('plugins.generic.dataverse.dataverseAPI.DataverseClient');
@@ -91,6 +92,12 @@ class DatasetService extends DataverseService
                     $this->completeDeposit($submission, $persistentId);
                 }
             );
+        } catch (UploadNotSentException $e) {
+            return [
+                'status' => 'Error',
+                'message' => 'plugins.generic.dataverse.error.datasetFileDeposit',
+                'messageParams' => ['error' => $e->getMessage(), 'fileName' => $e->getFileName()],
+            ];
         } catch (Throwable $e) {
             $state = 'unreserved';
             $doi = 'unknown';
@@ -108,6 +115,13 @@ class DatasetService extends DataverseService
                 . ' doi=' . $doi
                 . ' category=' . ($e instanceof DataverseException ? $e->getFailureCategory() : 'local')
                 . ' exception=' . get_class($e));
+            if ($e instanceof DataverseException && !in_array($state, ['creating', 'uploading', 'unavailable'], true)) {
+                return [
+                    'status' => 'Error',
+                    'message' => 'plugins.generic.dataverse.error.datasetDeposit',
+                    'messageParams' => ['error' => $e->getMessage()],
+                ];
+            }
             return [
                 'status' => 'Error',
                 'message' => 'plugins.generic.dataverse.error.depositPending',
@@ -257,6 +271,18 @@ class DatasetService extends DataverseService
             $submission,
             'plugins.generic.dataverse.log.researchDataDeleted'
         );
+    }
+
+    public function removeMissingDataset(DataverseStudy $study): void
+    {
+        (new DepositRepository())->retire($study->getSubmissionId(), function () use ($study): void {
+            $studyDao = DAORegistry::getDAO('DataverseStudyDAO');
+            $currentStudy = $studyDao->getStudyBySubmissionId($study->getSubmissionId());
+            if ($currentStudy && $currentStudy->getId() !== $study->getId()) {
+                throw new RuntimeException('The dataset association changed during the request.');
+            }
+            $studyDao->deleteStudy($study);
+        });
     }
 
     public function disassociate(DataverseStudy $study): void

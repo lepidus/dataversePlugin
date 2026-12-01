@@ -9,6 +9,7 @@ use Psr\Http\Message\UriInterface;
 import('plugins.generic.dataverse.dataverseAPI.actions.interfaces.DatasetFileActionsInterface');
 import('plugins.generic.dataverse.dataverseAPI.actions.DataverseActions');
 import('plugins.generic.dataverse.classes.exception.DataverseException');
+import('plugins.generic.dataverse.classes.exception.UploadNotSentException');
 
 class DatasetFileActions extends DataverseActions implements DatasetFileActionsInterface
 {
@@ -72,7 +73,14 @@ class DatasetFileActions extends DataverseActions implements DatasetFileActionsI
             ],
         ];
 
-        $response = $this->nativeAPIRequest('POST', $uri, $options);
+        try {
+            $response = $this->nativeAPIRequest('POST', $uri, $options);
+        } catch (DataverseException $e) {
+            if ($e->wasRejected()) {
+                throw new UploadNotSentException($filename, $e);
+            }
+            throw $e;
+        }
         $content = json_decode((string) $response->getBody(), true);
         $files = $content['data']['files'] ?? [];
         if (!is_array($files) || !$files) {
