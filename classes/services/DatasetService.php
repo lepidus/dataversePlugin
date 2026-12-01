@@ -359,7 +359,11 @@ class DatasetService extends DataverseService
         try {
             $storedPersistentId = (new DataverseClient())->getDatasetActions()->findInCurrentCollection($persistentId);
         } catch (DataverseException $e) {
-            return ['status' => DataverseService::STATUS_NOT_FOUND, 'message' => 'plugins.generic.dataverse.error.associate.notFound'];
+            if ($e->getCode() === 404) {
+                return ['status' => DataverseService::STATUS_NOT_FOUND, 'message' => 'plugins.generic.dataverse.error.associate.notFound'];
+            }
+            error_log('Dataverse API error: ' . $e->getMessage());
+            return ['status' => DataverseService::STATUS_UNAVAILABLE, 'message' => $e->getUserMessageKey()];
         }
 
         if (is_null($storedPersistentId)) {

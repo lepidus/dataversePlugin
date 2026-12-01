@@ -675,6 +675,7 @@ class DatasetController extends PKPBaseController
             DataverseService::STATUS_SUCCESS => Response::HTTP_OK,
             DataverseService::STATUS_NOT_FOUND => Response::HTTP_NOT_FOUND,
             DataverseService::STATUS_ERROR => Response::HTTP_FORBIDDEN,
+            DataverseService::STATUS_UNAVAILABLE => Response::HTTP_SERVICE_UNAVAILABLE,
         ][$status] ?? Response::HTTP_INTERNAL_SERVER_ERROR;
     }
 

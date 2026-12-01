@@ -1,6 +1,7 @@
 <?php
 
 use APP\plugins\generic\dataverse\classes\dataverseConfiguration\DataverseConfigurationDAO;
+use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\classes\facades\Repo;
 use APP\plugins\generic\dataverse\classes\migrations\UniquePersistentIdMigration;
 use APP\plugins\generic\dataverse\classes\services\DatasetService;
@@ -91,6 +92,34 @@ class DatasetAssociationTest extends PKPTestCase
             ->whereIn('submission_id', [$this->submissionId, $this->otherSubmissionId])
             ->whereRaw('UPPER(persistent_id) = ?', [self::PERSISTENT_ID_IN_UPPER_CASE])
             ->count();
+    }
+
+    private function mockFailedCollectionCheck(DataverseException $failure): void
+    {
+        $datasetActions = Mockery::mock();
+        $datasetActions->shouldReceive('findInCurrentCollection')->andThrow($failure);
+        $client = Mockery::mock('overload:' . DataverseClient::class);
+        $client->shouldReceive('getDatasetActions')->andReturn($datasetActions);
+    }
+
+    public function testDatasetIsNotSaidToBeMissingWhenDataverseIsUnreachable(): void
+    {
+        ini_set('error_log', '/dev/null');
+        $this->mockFailedCollectionCheck(DataverseException::unreachable());
+
+        $result = (new DatasetService())->associate($this->submissionId, self::PERSISTENT_ID);
+
+        $this->assertSame('unavailable', $result['status']);
+        $this->assertSame('plugins.generic.dataverse.error.unavailable', $result['message']);
+    }
+
+    public function testDatasetMissingFromDataverseIsReportedAsNotFound(): void
+    {
+        $this->mockFailedCollectionCheck(new DataverseException('Dataset not found', 404));
+
+        $result = (new DatasetService())->associate($this->submissionId, self::PERSISTENT_ID);
+
+        $this->assertSame('plugins.generic.dataverse.error.associate.notFound', $result['message']);
     }
 
     public function testDatasetAssociatedConcurrentlyWithAnotherSubmissionIsNotAssociatedTwice(): void

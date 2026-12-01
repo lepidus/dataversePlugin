@@ -18,6 +18,7 @@ abstract class DataverseService
     public const STATUS_SUCCESS = 'success';
     public const STATUS_NOT_FOUND = 'notFound';
     public const STATUS_ERROR = 'error';
+    public const STATUS_UNAVAILABLE = 'unavailable';
 
     protected function getDataverseClient(): DataverseClient
     {
