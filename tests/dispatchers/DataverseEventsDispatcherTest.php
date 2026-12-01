@@ -1,9 +1,9 @@
 <?php
 
+use APP\core\Application;
 use APP\API\v1\submissions\SubmissionHandler;
 use APP\core\Request;
 use APP\core\Services;
-use APP\journal\Journal;
 use APP\plugins\generic\dataverse\classes\dataverseConfiguration\DataverseConfigurationDAO;
 use APP\plugins\generic\dataverse\classes\dispatchers\DataverseEventsDispatcher;
 use PKP\cache\CacheManager;
@@ -43,7 +43,7 @@ class DataverseEventsDispatcherTest extends DatabaseTestCase
 
         $this->getRequiredMetadataCache()->setEntireCache([]);
 
-        $context = $this->createMock(Journal::class);
+        $context = $this->createMock(get_class(Application::getContextDAO()->newDataObject()));
         $context->method('getId')->willReturn(self::CONTEXT_ID);
         $request = $this->createMock(Request::class);
         $request->method('getContext')->willReturn($context);

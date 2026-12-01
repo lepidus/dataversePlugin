@@ -1,5 +1,6 @@
 <?php
 
+use APP\core\Application;
 use PKP\tests\PKPTestCase;
 use APP\submission\Submission;
 use APP\publication\Publication;
@@ -8,8 +9,6 @@ use PKP\doi\Doi;
 use PKP\user\User;
 use APP\core\Request;
 use PKP\core\Registry;
-use APP\journal\Journal;
-use APP\journal\JournalDAO;
 use PKP\file\TemporaryFile;
 use PKP\file\TemporaryFileDAO;
 use PKP\db\DAORegistry;
@@ -49,7 +48,7 @@ class SubmissionDatasetFactoryTest extends PKPTestCase
         $this->submission = $this->createTestSubmission();
 
         $this->registerMockRequest();
-        $this->registerMockJournalDAO();
+        $this->registerMockContextDAO();
         $this->registerMockTemporaryFileDAO();
         $this->mockDraftDatasetFileRepo = $this->createMockDraftDatasetFileRepo();
         $this->mockDataverseClient = $this->createMockDataverseClient();
@@ -62,7 +61,7 @@ class SubmissionDatasetFactoryTest extends PKPTestCase
 
     protected function getMockedDAOs(): array
     {
-        return ['JournalDAO', 'TemporaryFileDAO'];
+        return [$this->getContextDAOName(), 'TemporaryFileDAO'];
     }
 
     private function createMockDataverseClient(): DataverseClient
@@ -99,21 +98,29 @@ class SubmissionDatasetFactoryTest extends PKPTestCase
         Registry::set('request', $mockRequest);
     }
 
-    private function registerMockJournalDAO(): void
+    private function getContextDAOName(): string
     {
-        $journalDAO = $this->getMockBuilder(JournalDAO::class)
-            ->setMethods(['getById'])
+        return Application::get()->getName() === 'ojs2' ? 'JournalDAO' : 'ServerDAO';
+    }
+
+    private function registerMockContextDAO(): void
+    {
+        $contextDAOClass = Application::get()->getName() === 'ojs2'
+            ? \APP\journal\JournalDAO::class
+            : \APP\server\ServerDAO::class;
+        $contextDAO = $this->getMockBuilder($contextDAOClass)
+            ->onlyMethods(['getById'])
             ->getMock();
 
-        $this->journal = new Journal();
+        $this->journal = $contextDAO->newDataObject();
         $this->journal->setPrimaryLocale($this->locale);
         $this->journal->setName('Dataverse Preprints', $this->locale);
 
-        $journalDAO->expects($this->any())
+        $contextDAO->expects($this->any())
             ->method('getById')
             ->will($this->returnValue($this->journal));
 
-        DAORegistry::registerDAO('JournalDAO', $journalDAO);
+        DAORegistry::registerDAO($this->getContextDAOName(), $contextDAO);
     }
 
     private function createMockDraftDatasetFileRepo()
@@ -177,6 +184,7 @@ class SubmissionDatasetFactoryTest extends PKPTestCase
 
         $author = new Author();
         $author->setId(rand());
+        $author->setData('locale', $this->locale);
         $author->setGivenName('Iris', $this->locale);
         $author->setFamilyName('Castanheiras', $this->locale);
         $author->setEmail('iris@testmail.com');

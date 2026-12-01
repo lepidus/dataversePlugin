@@ -1,5 +1,6 @@
 <?php
 
+use PKP\facades\Locale;
 use PKP\tests\PKPTestCase;
 use APP\plugins\generic\dataverse\report\classes\DataStatementStats;
 use APP\plugins\generic\dataverse\classes\services\DataStatementService;
@@ -10,6 +11,7 @@ class DataverseStatsReportTest extends PKPTestCase
 {
     private DataverseStatsReport $report;
     private string $locale = 'en';
+    private string $previousLocale;
     private string $application = DataverseStatsReport::OJS_APP_NAME;
     private int $publishedSubmissions = 70;
     private int $acceptedSubmissions = 40;
@@ -31,9 +33,17 @@ class DataverseStatsReportTest extends PKPTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->previousLocale = Locale::getLocale();
+        Locale::setLocale($this->locale);
         $this->initializePluginLocaleData();
 
         $this->report = $this->createTestReport($this->application, $this->locale);
+    }
+
+    protected function tearDown(): void
+    {
+        Locale::setLocale($this->previousLocale);
+        parent::tearDown();
     }
 
     private function initializePluginLocaleData(): void

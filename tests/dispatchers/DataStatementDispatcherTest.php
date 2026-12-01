@@ -1,5 +1,6 @@
 <?php
 
+use APP\core\Application;
 use PKP\tests\DatabaseTestCase;
 use PKP\plugins\Hook;
 use APP\submission\Submission;
@@ -29,7 +30,7 @@ class DataStatementDispatcherTest extends DatabaseTestCase
     private function createTestPublication(array $data): int
     {
         $contextId = 1;
-        $context = DAORegistry::getDAO('JournalDAO')->getById($contextId);
+        $context = Application::getContextDAO()->getById($contextId);
 
         $submission = new Submission();
         $submission->setData('contextId', $contextId);

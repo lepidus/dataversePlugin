@@ -73,6 +73,7 @@ class DatasetHandlerAccessTest extends PKPTestCase
 
         $studyRepository = Mockery::mock(DataverseStudyRepository::class);
         $studyRepository->shouldReceive('get')->with(self::STUDY_ID)->andReturn($this->study);
+        $studyRepository->shouldReceive('getBySubmissionId')->andReturnNull()->byDefault();
         app()->instance(DataverseStudyRepository::class, $studyRepository);
 
         $this->mockContextRequest(false);
