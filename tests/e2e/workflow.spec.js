@@ -127,7 +127,7 @@ test.describe('as the author', () => {
 
 		await statementType(form, 5).check();
 		await form.getByRole('button', {name: 'Save'}).click();
-		await expect(form.getByText('It is required to inform the justification for the unavailability of the data.')).toBeVisible();
+		await expect(form.getByText('It is required to inform the justification for the unavailability of the data.', {exact: true})).toBeVisible();
 	});
 
 	test('research data metadata is edited in the panel', async ({page}) => {
