@@ -54,15 +54,17 @@ class DatasetService extends DataverseService
         $submissionId = $submission->getId();
         $files = array_values($dataset->getFiles());
 
+        $packager = null;
         try {
             $this->assertCompletedDepositIsAssociated($submissionId);
 
             $manifest = $this->createDepositManifest($submission, $files);
             $dataverseClient = new DataverseClient();
+            $packager = $dataverseClient->getDatasetActions()->createPackage($dataset);
             (new DepositWorkflow(new DepositRepository()))->run(
                 $submissionId,
                 $manifest,
-                fn (): string => $dataverseClient->getDatasetActions()->create($dataset)->getPersistentId(),
+                fn (): string => $dataverseClient->getDatasetActions()->createFromPackage($packager)->getPersistentId(),
                 fn (string $persistentId, int $key): array => $dataverseClient->getDatasetFileActions()->add(
                     $persistentId,
                     $files[$key]->getOriginalFileName(),
@@ -97,6 +99,8 @@ class DatasetService extends DataverseService
             ];
         } catch (Throwable $e) {
             return $this->reportFailedDeposit($submission, $e);
+        } finally {
+            $packager?->clear();
         }
 
         $this->clearDepositedDrafts($submissionId, $manifest);

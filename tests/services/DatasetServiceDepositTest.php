@@ -10,9 +10,11 @@ use APP\plugins\generic\dataverse\classes\exception\UploadNotSentException;
 use APP\plugins\generic\dataverse\classes\facades\Repo;
 use APP\plugins\generic\dataverse\classes\services\DatasetService;
 use APP\plugins\generic\dataverse\dataverseAPI\DataverseClient;
+use APP\plugins\generic\dataverse\dataverseAPI\packagers\NativeAPIDatasetPackager;
 use APP\plugins\generic\dataverse\tests\helpers\CreatesTestContext;
 use APP\publication\Publication;
 use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use APP\submission\Submission;
@@ -61,8 +63,8 @@ class DatasetServiceDepositTest extends DatabaseTestCase
     {
         $identifier = new DatasetIdentifier();
         $identifier->setPersistentId('doi:10.5072/FK2/TEST');
-        $datasetActions = Mockery::mock();
-        $datasetActions->shouldReceive('create')->once()->andReturn($identifier);
+        $datasetActions = $this->mockDatasetActions();
+        $datasetActions->shouldReceive('createFromPackage')->once()->andReturn($identifier);
         $datasetActions->shouldNotReceive('delete');
         $fileActions = Mockery::mock();
         $fileActions->shouldReceive('add')->once()->andThrow(new DataverseException('File rejected', 400));
@@ -88,8 +90,8 @@ class DatasetServiceDepositTest extends DatabaseTestCase
     {
         $identifier = new DatasetIdentifier();
         $identifier->setPersistentId('doi:10.5072/FK2/TEST');
-        $datasetActions = Mockery::mock();
-        $datasetActions->shouldReceive('create')->once()->andReturn($identifier);
+        $datasetActions = $this->mockDatasetActions();
+        $datasetActions->shouldReceive('createFromPackage')->once()->andReturn($identifier);
         $datasetActions->shouldReceive('update')->once();
         $fileActions = Mockery::mock();
         $fileActions->shouldReceive('add')->twice()->andReturnUsing(
@@ -130,8 +132,8 @@ class DatasetServiceDepositTest extends DatabaseTestCase
         $rejection = DataverseException::fromTransferException(
             new ClientException('rejected', $request, new Response(400, [], '{"message":"Invalid license"}'))
         );
-        $datasetActions = Mockery::mock();
-        $datasetActions->shouldReceive('create')->twice()->andReturnUsing(
+        $datasetActions = $this->mockDatasetActions();
+        $datasetActions->shouldReceive('createFromPackage')->twice()->andReturnUsing(
             fn () => throw $rejection,
             fn () => $identifier
         );
@@ -152,13 +154,68 @@ class DatasetServiceDepositTest extends DatabaseTestCase
         $this->assertSame('Success', $secondAttempt['status']);
     }
 
+    public function testDataverseUnreachableWhileReadingTheMetadataLeavesTheDepositToBeTriedAgain(): void
+    {
+        $identifier = new DatasetIdentifier();
+        $identifier->setPersistentId('doi:10.5072/FK2/TEST');
+        $datasetActions = Mockery::mock();
+        $datasetActions->shouldReceive('createPackage')->twice()->andReturnUsing(
+            fn () => throw $this->unreachableDataverse(),
+            fn () => Mockery::mock(NativeAPIDatasetPackager::class)->shouldReceive('clear')->getMock()
+        );
+        $datasetActions->shouldReceive('createFromPackage')->once()->andReturn($identifier);
+        $fileActions = Mockery::mock();
+        $fileActions->shouldReceive('add')->once()->andReturn([['id' => 10]]);
+        $client = Mockery::mock('overload:' . DataverseClient::class);
+        $client->shouldReceive('getDatasetActions')->andReturn($datasetActions);
+        $client->shouldReceive('getDatasetFileActions')->andReturn($fileActions);
+        $service = $this->getMockBuilder(DatasetService::class)
+            ->onlyMethods(['registerAndNotifyError', 'registerEventLog'])
+            ->getMock();
+
+        $firstAttempt = $service->deposit($this->submission, $this->createDataset());
+        $stateAfterFirstAttempt = DB::table('dataverse_deposits')
+            ->where('submission_id', $this->submission->getId())
+            ->value('state');
+        $secondAttempt = $service->deposit($this->submission, $this->createDataset());
+
+        $this->assertSame('plugins.generic.dataverse.error.datasetDeposit', $firstAttempt['message']);
+        $this->assertNotSame('creating', $stateAfterFirstAttempt);
+        $this->assertSame('Success', $secondAttempt['status']);
+    }
+
+    public function testDataverseUnreachableWhenCreatingTheDatasetLeavesTheDepositToBeTriedAgain(): void
+    {
+        $identifier = new DatasetIdentifier();
+        $identifier->setPersistentId('doi:10.5072/FK2/TEST');
+        $datasetActions = $this->mockDatasetActions();
+        $datasetActions->shouldReceive('createFromPackage')->twice()->andReturnUsing(
+            fn () => throw $this->unreachableDataverse(),
+            fn () => $identifier
+        );
+        $fileActions = Mockery::mock();
+        $fileActions->shouldReceive('add')->once()->andReturn([['id' => 10]]);
+        $client = Mockery::mock('overload:' . DataverseClient::class);
+        $client->shouldReceive('getDatasetActions')->andReturn($datasetActions);
+        $client->shouldReceive('getDatasetFileActions')->andReturn($fileActions);
+        $service = $this->getMockBuilder(DatasetService::class)
+            ->onlyMethods(['registerAndNotifyError', 'registerEventLog'])
+            ->getMock();
+
+        $firstAttempt = $service->deposit($this->submission, $this->createDataset());
+        $secondAttempt = $service->deposit($this->submission, $this->createDataset());
+
+        $this->assertSame('plugins.generic.dataverse.error.datasetDeposit', $firstAttempt['message']);
+        $this->assertSame('Success', $secondAttempt['status']);
+    }
+
     public function testResumedDepositSendsTheEditedMetadata(): void
     {
         $identifier = new DatasetIdentifier();
         $identifier->setPersistentId('doi:10.5072/FK2/TEST');
         $updatedTitles = [];
-        $datasetActions = Mockery::mock();
-        $datasetActions->shouldReceive('create')->once()->andReturn($identifier);
+        $datasetActions = $this->mockDatasetActions();
+        $datasetActions->shouldReceive('createFromPackage')->once()->andReturn($identifier);
         $datasetActions->shouldReceive('update')->once()->andReturnUsing(
             function (Dataset $dataset) use (&$updatedTitles): void {
                 $updatedTitles[$dataset->getPersistentId()] = $dataset->getTitle();
@@ -192,8 +249,8 @@ class DatasetServiceDepositTest extends DatabaseTestCase
             $identifier->setPersistentId($persistentId);
             return $identifier;
         }, ['doi:10.5072/FK2/GONE', 'doi:10.5072/FK2/NEW']);
-        $datasetActions = Mockery::mock();
-        $datasetActions->shouldReceive('create')->twice()->andReturnValues($identifiers);
+        $datasetActions = $this->mockDatasetActions();
+        $datasetActions->shouldReceive('createFromPackage')->twice()->andReturnValues($identifiers);
         $fileActions = Mockery::mock();
         $fileActions->shouldReceive('add')->twice()->andReturn([['id' => 10]]);
         $client = Mockery::mock('overload:' . DataverseClient::class);
@@ -212,6 +269,26 @@ class DatasetServiceDepositTest extends DatabaseTestCase
             'doi:10.5072/FK2/NEW',
             Repo::dataverseStudy()->getBySubmissionId($this->submission->getId())->getPersistentId()
         );
+    }
+
+    private function mockDatasetActions()
+    {
+        $packager = Mockery::mock(NativeAPIDatasetPackager::class);
+        $packager->shouldReceive('clear');
+        $datasetActions = Mockery::mock();
+        $datasetActions->shouldReceive('createPackage')->andReturn($packager);
+
+        return $datasetActions;
+    }
+
+    private function unreachableDataverse(): DataverseException
+    {
+        return DataverseException::fromTransferException(new ConnectException(
+            'Connection refused',
+            new Request('GET', 'https://dataverse.invalid/api/dataverses/placeholder/metadatablocks'),
+            null,
+            ['errno' => 7]
+        ));
     }
 
     private function createDataset(): Dataset

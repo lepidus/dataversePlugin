@@ -4,6 +4,7 @@ namespace APP\plugins\generic\dataverse\dataverseAPI\actions\interfaces;
 
 use APP\plugins\generic\dataverse\classes\entities\Dataset;
 use APP\plugins\generic\dataverse\classes\entities\DatasetIdentifier;
+use APP\plugins\generic\dataverse\dataverseAPI\packagers\NativeAPIDatasetPackager;
 
 interface DatasetActionsInterface
 {
@@ -12,6 +13,10 @@ interface DatasetActionsInterface
     public function findInCurrentCollection(string $persistentId): ?string;
 
     public function create(Dataset $dataset): DatasetIdentifier;
+
+    public function createPackage(Dataset $dataset): NativeAPIDatasetPackager;
+
+    public function createFromPackage(NativeAPIDatasetPackager $packager): DatasetIdentifier;
 
     public function update(Dataset $dataset): void;
 
