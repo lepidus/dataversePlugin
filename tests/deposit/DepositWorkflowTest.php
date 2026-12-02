@@ -191,6 +191,52 @@ class DepositWorkflowTest extends TestCase
         $this->assertSame(2, $creates);
     }
 
+    public function testRejectionIsReportedWhenTheDepositCannotBeRetired(): void
+    {
+        $repository = new class () extends MemoryDepositRepository {
+            public function transition(int $submissionId, string $from, string $to, array $values = []): void
+            {
+                if ($to === 'retired') {
+                    throw new RuntimeException('Concurrent mutation');
+                }
+                parent::transition($submissionId, $from, $to, $values);
+            }
+        };
+        $rejection = $this->rejectedRequest();
+
+        try {
+            (new DepositWorkflow($repository))->run(
+                1,
+                $this->manifest,
+                fn () => throw $rejection,
+                fn () => $this->fail('Upload'),
+                fn () => $this->fail('Complete')
+            );
+            $this->fail('Dataverse rejected the dataset');
+        } catch (Throwable $e) {
+            $this->assertSame($rejection, $e);
+        }
+    }
+
+    public function testCreationIsPreparedOnlyWhileTheDepositIsReserved(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $preparations = 0;
+        $prepare = function () use (&$preparations): void {
+            $preparations++;
+        };
+        $upload = fn () => throw new UploadNotSentException('data.zip', new DataverseException('Ingest still running'));
+
+        try {
+            $workflow->run(1, $this->manifest, fn () => 'doi:10.1234/ABC', $upload, fn () => null, null, null, $prepare);
+        } catch (UploadNotSentException $e) {
+        }
+        $workflow->run(1, $this->manifest, fn () => $this->fail('Created again'), fn () => [['id' => 10]], fn () => null, null, null, $prepare);
+
+        $this->assertSame(1, $preparations);
+    }
+
     public function testResumedDepositSendsTheMetadataAgain(): void
     {
         $repository = new MemoryDepositRepository();

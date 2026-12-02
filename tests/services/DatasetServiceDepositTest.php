@@ -180,7 +180,7 @@ class DatasetServiceDepositTest extends DatabaseTestCase
         $secondAttempt = $service->deposit($this->submission, $this->createDataset());
 
         $this->assertSame('plugins.generic.dataverse.error.datasetDeposit', $firstAttempt['message']);
-        $this->assertNotSame('creating', $stateAfterFirstAttempt);
+        $this->assertSame('reserved', $stateAfterFirstAttempt);
         $this->assertSame('Success', $secondAttempt['status']);
     }
 
@@ -214,7 +214,10 @@ class DatasetServiceDepositTest extends DatabaseTestCase
         $identifier = new DatasetIdentifier();
         $identifier->setPersistentId('doi:10.5072/FK2/TEST');
         $updatedTitles = [];
-        $datasetActions = $this->mockDatasetActions();
+        $datasetActions = Mockery::mock();
+        $datasetActions->shouldReceive('createPackage')->once()->andReturn(
+            Mockery::mock(NativeAPIDatasetPackager::class)->shouldReceive('clear')->getMock()
+        );
         $datasetActions->shouldReceive('createFromPackage')->once()->andReturn($identifier);
         $datasetActions->shouldReceive('update')->once()->andReturnUsing(
             function (Dataset $dataset) use (&$updatedTitles): void {

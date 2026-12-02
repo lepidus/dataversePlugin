@@ -61,11 +61,12 @@ class DatasetService extends DataverseService
 
             $manifest = $this->createDepositManifest($submission, $files);
             $dataverseClient = new DataverseClient();
-            $packager = $dataverseClient->getDatasetActions()->createPackage($dataset);
             (new DepositWorkflow(new DepositRepository()))->run(
                 $submissionId,
                 $manifest,
-                fn (): string => $dataverseClient->getDatasetActions()->createFromPackage($packager)->getPersistentId(),
+                function () use ($dataverseClient, &$packager): string {
+                    return $dataverseClient->getDatasetActions()->createFromPackage($packager)->getPersistentId();
+                },
                 fn (string $persistentId, int $key): array => $dataverseClient->getDatasetFileActions()->add(
                     $persistentId,
                     $files[$key]->getOriginalFileName(),
@@ -88,6 +89,9 @@ class DatasetService extends DataverseService
                             throw $e;
                         }
                     }
+                },
+                function () use ($dataverseClient, $dataset, &$packager): void {
+                    $packager = $dataverseClient->getDatasetActions()->createPackage($dataset);
                 }
             );
         } catch (UploadNotSentException $e) {
@@ -360,7 +364,7 @@ class DatasetService extends DataverseService
         try {
             $storedPersistentId = (new DataverseClient())->getDatasetActions()->findInCurrentCollection($persistentId);
         } catch (DataverseException $e) {
-            if ($e->getCode() === 404) {
+            if ($e->getCode() !== DataverseException::AUTH_ERROR_STATUS_CODE && $e->wasRejected() && !$e->wasNotSent()) {
                 return ['status' => DataverseService::STATUS_NOT_FOUND, 'message' => 'plugins.generic.dataverse.error.associate.notFound'];
             }
             error_log('Dataverse API error: ' . $e->getMessage());

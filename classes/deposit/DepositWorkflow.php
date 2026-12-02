@@ -22,7 +22,8 @@ class DepositWorkflow
         callable $upload,
         callable $complete,
         ?callable $update = null,
-        ?callable $discard = null
+        ?callable $discard = null,
+        ?callable $prepareCreation = null
     ): void {
         $operation = $this->repository->reserve($submissionId, $manifest);
         if ($operation['state'] === 'discarding') {
@@ -36,12 +37,15 @@ class DepositWorkflow
         $state = $operation['state'];
         $persistentId = $operation['persistent_id'];
         if ($state === 'reserved') {
+            if ($prepareCreation) {
+                $prepareCreation();
+            }
             $this->repository->transition($submissionId, 'reserved', 'creating');
             try {
                 $persistentId = $create();
             } catch (DataverseException $e) {
                 if ($e->wasRejected()) {
-                    $this->repository->transition($submissionId, 'creating', 'retired');
+                    $this->retireRejectedCreation($submissionId);
                 }
                 throw $e;
             }
@@ -78,6 +82,16 @@ class DepositWorkflow
         $this->repository->complete($submissionId, function () use ($complete, $persistentId) {
             $complete($persistentId);
         });
+    }
+
+    private function retireRejectedCreation(int $submissionId): void
+    {
+        try {
+            $this->repository->transition($submissionId, 'creating', 'retired');
+        } catch (RuntimeException $e) {
+            error_log('Dataverse deposit of submission ' . $submissionId
+                . ' was rejected, but could not be retired: ' . $e->getMessage());
+        }
     }
 
     private function adoptManifest(int $submissionId, array $operation, array $manifest, ?callable $discard): array
