@@ -104,6 +104,15 @@ abstract class DataverseActions
         Cache::put($key, $contents, $seconds);
     }
 
+    protected function forgetCached(string $cacheId): void
+    {
+        if (is_null($this->contextId)) {
+            return;
+        }
+
+        Cache::forget(self::getCacheKey($cacheId, $this->contextId));
+    }
+
     public function createNativeAPIURI(array $pathParams, array $queryParams = []): string
     {
         $uri = $this->serverURL . '/api/' . join('/', $pathParams);
@@ -362,8 +371,10 @@ abstract class DataverseActions
     {
         $operation = $this->getRequestOperation($method, $uri);
         $options += ['connect_timeout' => 5, 'timeout' => $this->getRequestTimeout($operation)];
+        $isServerRequest = $this->isServerOrigin(new Uri($uri));
 
-        if ($operation === 'read' && $this->getCached(self::UNREACHABLE_CACHE_ID)) {
+        if ($isServerRequest && $operation === 'read' && $this->getCached(self::UNREACHABLE_CACHE_ID)) {
+            $this->logFailure($operation, 'unreachable', null);
             throw DataverseException::unreachable();
         }
 
@@ -371,19 +382,28 @@ abstract class DataverseActions
             $response = $this->client->request($method, $uri, $options);
         } catch (TransferException $e) {
             $exception = DataverseException::fromTransferException($e);
-            if ($exception->wasNotSent()) {
+            if ($isServerRequest && $exception->wasNotSent()) {
                 $this->putCached(self::UNREACHABLE_CACHE_ID, true, self::UNREACHABLE_SECONDS);
             }
-            error_log(json_encode([
-                'component' => 'dataverse',
-                'operation' => $operation,
-                'category' => $exception->getFailureCategory(),
-                'status' => $this->getResponseStatus($e),
-            ]));
+            $this->logFailure($operation, $exception->getFailureCategory(), $this->getResponseStatus($e));
             throw $exception;
         }
 
+        if ($isServerRequest && $operation !== 'read' && $this->getCached(self::UNREACHABLE_CACHE_ID)) {
+            $this->forgetCached(self::UNREACHABLE_CACHE_ID);
+        }
+
         return $response;
+    }
+
+    private function logFailure(string $operation, string $category, ?int $status): void
+    {
+        error_log(json_encode([
+            'component' => 'dataverse',
+            'operation' => $operation,
+            'category' => $category,
+            'status' => $status,
+        ]));
     }
 
     private function getResponseStatus(TransferException $e): ?int

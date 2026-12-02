@@ -193,7 +193,10 @@ not that the operation failed. Callers are expected to catch it and degrade grac
 Dataverse should produce a notice or a disabled tab, never a fatal error. A request that never reached Dataverse
 (`DataverseException::wasNotSent()`) marks the server unreachable for that context for 5 minutes (`dataverse_unreachable`
 in the cache, cleared when the settings are saved): meanwhile reads (`GET`, not downloads) fail at once with the
-unavailable error instead of waiting for the connection limit on every page, while writes are still sent. The
+unavailable error instead of waiting for the connection limit on every page. Writes are still sent, and the first one
+that succeeds clears the mark, but a file upload does not get that far: it polls the dataset's locks first, and that read
+is refused. Only requests to the configured server's origin set or check the mark, so a storage host that a download is
+redirected to cannot block Dataverse itself; refused reads are logged with the category `unreachable`. The
 `Schema::get::submission` hook, which runs on almost every request, public pages included, reads only the names of the
 collection's required fields, kept in the cache without expiry (`getRequiredMetadataFieldNames()`) and refreshed whenever
 the required metadata is fetched; it reaches Dataverse only when that entry is missing. `packagers/NativeAPIDatasetPackager`
@@ -262,14 +265,16 @@ size, SHA-256) and the receipt of every confirmed upload. `DepositWorkflow` writ
 transitions only succeed for the expected state and revision. A retry in `ready` sends the dataset metadata again
 (`DatasetActions::update()`, so edits made after the interruption are kept), reuses the persistent ID and skips
 uploaded files. `DatasetService::deposit()` builds the creation package (`DatasetActions::createPackage()`, which reads
-the collection's required metadata) before the workflow runs, so a failure there never leaves the operation in `creating`. A retry whose file selection changed adopts it while still `reserved`; in `ready` it moves to `discarding`
+the collection's required metadata) through the workflow's `prepareCreation` step, which runs only while the operation is
+`reserved` and before it moves to `creating`, so a failure there never leaves the operation in `creating`. A retry whose file selection changed adopts it while still `reserved`; in `ready` it moves to `discarding`
 before deleting the partial dataset (a 404 counts as deleted), so no other request can upload to it meanwhile, then
 retires the operation and starts over, unless the Dataverse URL changed, which needs reconciliation. A request that
 finds `discarding` repeats the deletion before anything else, since a lost response leaves its outcome unknown. A request that finds `creating` or `uploading` is refused, because a lost response does not prove
 the mutation failed; those records are reconciled by hand (see the README). A 4xx response does prove it, and so does
 a request that never reached Dataverse (cURL could not resolve the host or the proxy, connect, or finish the TLS
-handshake, or timed out before the transfer started — `pretransfer_time` 0; Guzzle raises `ConnectException` for timeouts
-and empty replies after the request was sent too, so the class alone proves nothing):
+handshake, or timed out before the transfer started — `pretransfer_time` 0; the cURL errno of the handler context
+decides, not the exception class: Guzzle raises `ConnectException` for timeouts and empty replies after the request was
+sent too, and a plain `RequestException` for a proxy it could not resolve):
 `DataverseException::wasRejected()` is true for both, and for every `UploadNotSentException`, which
 `DatasetFileActions::add()` raises when the ingest wait fails or Dataverse rejects the upload. A rejected creation retires
 the operation and a rejected upload moves it back from `uploading` to `ready`, so the cause can be fixed and the
