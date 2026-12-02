@@ -66,7 +66,7 @@ class DatasetReviewGridHandler extends GridHandler
             try {
                 $dataset = (new DataverseClient())->getDatasetActions()->get($this->study->getPersistentId());
             } catch (DataverseException $e) {
-                $this->setEmptyRowText($e->getMessage());
+                $this->setEmptyRowText($e->getUserMessageKey());
                 return [];
             }
             $submission = $this->getSubmission();

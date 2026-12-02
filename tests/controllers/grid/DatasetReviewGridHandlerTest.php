@@ -66,9 +66,6 @@ class DatasetReviewGridHandlerTest extends PKPTestCase
     public function testUnreachableDataverseListsNoFileAndSaysWhy(): void
     {
         $this->assertSame([], $this->loadRows([42], DataverseException::unreachable()));
-        $this->assertSame(
-            __('plugins.generic.dataverse.error.exception.unavailable'),
-            $this->handler->getEmptyRowText()
-        );
+        $this->assertSame('plugins.generic.dataverse.error.unavailable', $this->handler->getEmptyRowText());
     }
 }
