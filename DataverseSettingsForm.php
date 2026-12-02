@@ -247,6 +247,7 @@ class DataverseSettingsForm extends Form
     private function flushCache(): void
     {
         $this->getCache('dataverse_required_metadata')->flush();
+        $this->getCache('dataverse_required_metadata_field_names')->flush();
         $this->getCache(DataverseActions::UNREACHABLE_CACHE_ID)->flush();
     }
 

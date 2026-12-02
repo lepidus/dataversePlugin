@@ -34,6 +34,15 @@ class DataverseExceptionTest extends PKPTestCase
         $this->assertSame($rejected, $exception->wasRejected());
     }
 
+    public function testProxyThatCannotBeResolvedCountsAsRejected(): void
+    {
+        $exception = DataverseException::fromTransferException(
+            new RequestException('cURL error 5', new Request('POST', 'https://example.com'), null, null, ['errno' => 5])
+        );
+
+        $this->assertTrue($exception->wasRejected());
+    }
+
     public function testClientErrorResponseCountsAsRejected(): void
     {
         $request = new Request('POST', 'https://example.com');
