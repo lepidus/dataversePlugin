@@ -241,6 +241,7 @@ class DataverseSettingsForm extends Form
             'root_dataverse_collection',
             'dataverse_licenses',
             'dataverse_required_metadata',
+            'dataverse_required_metadata_field_names',
             DataverseCollectionActions::UNREACHABLE_CACHE_ID,
         ];
 

@@ -92,6 +92,23 @@ class DataverseSettingsFormTest extends DatabaseTestCase
         $this->assertArrayNotHasKey('apiToken', $errors);
     }
 
+    public function testEmptyCollectionUrlReportsOnlyThatItIsRequired(): void
+    {
+        $form = $this->submitForm([
+            'dataverseUrl' => '',
+            'apiToken' => 'token',
+            'termsOfUse' => ['en' => 'https://example.com/terms'],
+            'datasetPublish' => 2,
+        ]);
+
+        $this->assertSame(__('plugins.generic.dataverse.settings.dataverseUrlRequired'), $form->getErrorsArray()['dataverseUrl']);
+        $this->assertCount(1, array_filter(
+            $form->getErrorsArray(),
+            fn (string $field) => $field === 'dataverseUrl',
+            ARRAY_FILTER_USE_KEY
+        ));
+    }
+
     public function testInvalidApiTokenIsRejectedByDataverse(): void
     {
         $credentials = $this->dataverseCredentials();
