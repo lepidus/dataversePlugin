@@ -4,6 +4,7 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 
 import('lib.pkp.tests.DatabaseTestCase');
 import('classes.core.Services');
+import('plugins.generic.dataverse.classes.dataverseConfiguration.DataverseConfiguration');
 import('plugins.generic.dataverse.dataverseAPI.packagers.NativeAPIDatasetPackager');
 import('plugins.generic.dataverse.classes.deposit.DepositRepository');
 import('plugins.generic.dataverse.classes.dataverseStudy.DataverseStudyDAO');
@@ -203,7 +204,14 @@ class DepositRepositoryTest extends DatabaseTestCase
         $request->method('getUser')->willReturn(DAORegistry::getDAO('UserDAO')->getById(1));
         Registry::set('request', $request);
         import('plugins.generic.dataverse.classes.dataverseConfiguration.DataverseConfigurationDAO');
-        DAORegistry::registerDAO('DataverseConfigurationDAO', new DataverseConfigurationDAO());
+        $configuration = new DataverseConfiguration();
+        $configuration->setDataverseUrl('https://example.test/dataverse/test');
+        $configurationDao = $this->getMockBuilder(DataverseConfigurationDAO::class)
+            ->disableOriginalConstructor()
+            ->setMethods(['get'])
+            ->getMock();
+        $configurationDao->method('get')->willReturn($configuration);
+        DAORegistry::registerDAO('DataverseConfigurationDAO', $configurationDao);
         import('plugins.generic.dataverse.dataverseAPI.DataverseClient');
         import('plugins.generic.dataverse.dataverseAPI.actions.DatasetActions');
         import('plugins.generic.dataverse.classes.entities.DatasetFile');
