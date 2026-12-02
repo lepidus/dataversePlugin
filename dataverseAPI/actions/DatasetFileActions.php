@@ -117,7 +117,7 @@ class DatasetFileActions extends DataverseActions implements DatasetFileActionsI
         }, $files);
     }
 
-    private function waitForIngest(string $persistentId): void
+    public function waitForIngest(string $persistentId): void
     {
         $deadline = hrtime(true) / 1_000_000_000 + static::INGEST_WAIT_TIMEOUT_SECONDS;
         $locksUri = $this->createNativeAPIURI(

@@ -254,12 +254,169 @@ class DepositWorkflowTest extends TestCase
         $workflow->run(1, [['sourceId' => 99]], fn () => $this->fail(), fn () => $this->fail(), fn () => $this->fail());
     }
 
-    public function testChangedSourceSelectionCannotResumePartialDeposit(): void
+    public function testChangedSourceSelectionIsAdoptedBeforeTheDatasetIsCreated(): void
     {
         $repository = new MemoryDepositRepository();
         $repository->reserve(1, $this->manifest);
         $workflow = new DepositWorkflow($repository);
+        $changedManifest = [['sourceId' => 8, 'sha256' => 'def', 'size' => 3, 'name' => 'other.csv']];
+
+        $workflow->run(1, $changedManifest, fn () => 'doi:10.1234/ABC', fn () => [['id' => 10]], fn () => null);
+
+        $this->assertSame('complete', $repository->operation['state']);
+        $this->assertSame($changedManifest, json_decode($repository->operation['manifest'], true));
+    }
+
+    public function testFileReplacedAfterARejectedUploadReplacesThePartialDataset(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $discarded = [];
+        $persistentIds = ['doi:10.1234/FIRST', 'doi:10.1234/SECOND'];
+        $create = function () use (&$persistentIds): string {
+            return array_shift($persistentIds);
+        };
+        $changedManifest = [['sourceId' => 8, 'sha256' => 'def', 'size' => 3, 'name' => 'other.csv']];
+        $discard = function (string $persistentId) use (&$discarded): void {
+            $discarded[] = $persistentId;
+        };
+
+        try {
+            $workflow->run(
+                1,
+                $this->manifest,
+                $create,
+                fn () => throw new UploadNotSentException('data.zip', new DataverseException('File too large')),
+                fn () => null,
+                $discard
+            );
+        } catch (UploadNotSentException $e) {
+        }
+        $workflow->run(1, $changedManifest, $create, fn () => [['id' => 11]], fn () => null, $discard);
+
+        $this->assertSame(['doi:10.1234/FIRST'], $discarded);
+        $this->assertSame('complete', $repository->operation['state']);
+        $this->assertSame('doi:10.1234/SECOND', $repository->operation['persistent_id']);
+    }
+
+    public function testDiscardWithLostResponseIsFinishedByTheNextAttempt(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        try {
+            $workflow->run(
+                1,
+                $this->manifest,
+                fn () => 'doi:10.1234/FIRST',
+                fn () => throw new UploadNotSentException('data.zip', new DataverseException('File too large')),
+                fn () => null
+            );
+        } catch (UploadNotSentException $e) {
+        }
+        $changedManifest = [['sourceId' => 8, 'sha256' => 'def', 'size' => 3, 'name' => 'other.csv']];
+        try {
+            $workflow->run(
+                1,
+                $changedManifest,
+                fn () => $this->fail('Created before the discard finished'),
+                fn () => $this->fail('Upload'),
+                fn () => $this->fail('Complete'),
+                fn () => throw new DataverseException('Response lost after the remote deletion')
+            );
+        } catch (DataverseException $e) {
+        }
+        $this->assertSame('discarding', $repository->operation['state']);
+        $discarded = [];
+
+        $workflow->run(
+            1,
+            $this->manifest,
+            fn () => 'doi:10.1234/SECOND',
+            fn () => [['id' => 11]],
+            fn () => null,
+            function (string $persistentId) use (&$discarded): void {
+                $discarded[] = $persistentId;
+            }
+        );
+
+        $this->assertSame(['doi:10.1234/FIRST'], $discarded);
+        $this->assertSame('complete', $repository->operation['state']);
+    }
+
+    public function testChangedSelectionInAnotherRepositoryNeedsReconciliation(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $manifest = [['sourceId' => 4, 'repository' => 'https://a.example/dataverse/x']];
+        try {
+            $workflow->run(
+                1,
+                $manifest,
+                fn () => 'doi:10.1234/ABC',
+                fn () => throw new UploadNotSentException('data.zip', new DataverseException('File too large')),
+                fn () => null
+            );
+        } catch (UploadNotSentException $e) {
+        }
+
         $this->expectException(RuntimeException::class);
-        $workflow->run(1, [['sourceId' => 8]], fn () => $this->fail(), fn () => $this->fail(), fn () => $this->fail());
+        $workflow->run(
+            1,
+            [['sourceId' => 8, 'repository' => 'https://b.example/dataverse/y']],
+            fn () => $this->fail('Created'),
+            fn () => $this->fail('Upload'),
+            fn () => $this->fail('Complete'),
+            fn () => $this->fail('Discarded a dataset of another repository')
+        );
+    }
+
+    public function testRejectionIsReportedWhenTheDepositCannotBeRetired(): void
+    {
+        $repository = new class () extends MemoryDepositRepository {
+            public function transition(int $submissionId, string $from, string $to, array $values = []): void
+            {
+                if ($to === 'retired') {
+                    throw new RuntimeException('Concurrent mutation');
+                }
+                parent::transition($submissionId, $from, $to, $values);
+            }
+        };
+        $rejection = DataverseException::fromTransferException(new ClientException(
+            'rejected',
+            new Request('POST', 'https://example.test/api/dataverses/test/datasets'),
+            new Response(400, [], '{"message":"Invalid license"}')
+        ));
+
+        try {
+            (new DepositWorkflow($repository))->run(
+                1,
+                $this->manifest,
+                fn () => throw $rejection,
+                fn () => $this->fail('Upload'),
+                fn () => $this->fail('Complete')
+            );
+            $this->fail('Dataverse rejected the dataset');
+        } catch (Throwable $e) {
+            $this->assertSame($rejection, $e);
+        }
+    }
+
+    public function testCreationIsPreparedOnlyWhileTheDepositIsReserved(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $preparations = 0;
+        $prepare = function () use (&$preparations): void {
+            $preparations++;
+        };
+        $upload = fn () => throw new UploadNotSentException('data.zip', new DataverseException('Ingest still running'));
+
+        try {
+            $workflow->run(1, $this->manifest, fn () => 'doi:10.1234/ABC', $upload, fn () => null, null, $prepare);
+        } catch (UploadNotSentException $e) {
+        }
+        $workflow->run(1, $this->manifest, fn () => $this->fail('Created again'), fn () => [['id' => 10]], fn () => null, null, $prepare);
+
+        $this->assertSame(1, $preparations);
     }
 }

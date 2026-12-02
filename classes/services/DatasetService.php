@@ -82,12 +82,11 @@ class DatasetService extends DataverseService
             if (!$manifest) {
                 throw new \RuntimeException('The deposit has no source files.');
             }
-            $packager = $dataverseClient->getDatasetActions()->createPackage($dataset);
             $workflow = new DepositWorkflow(new DepositRepository());
             $workflow->run(
                 $submission->getId(),
                 $manifest,
-                function () use ($dataverseClient, $packager): string {
+                function () use ($dataverseClient, &$packager): string {
                     return $dataverseClient->getDatasetActions()->createFromPackage($packager)->getPersistentId();
                 },
                 function (string $persistentId, int $key) use ($dataverseClient, $files): array {
@@ -101,6 +100,19 @@ class DatasetService extends DataverseService
                 function (string $persistentId) use ($submission): void {
                     $this->createStudy($submission, $persistentId);
                     $this->completeDeposit($submission, $persistentId);
+                },
+                function (string $persistentId) use ($dataverseClient): void {
+                    try {
+                        $dataverseClient->getDatasetFileActions()->waitForIngest($persistentId);
+                        $dataverseClient->getDatasetActions()->delete($persistentId);
+                    } catch (DataverseException $e) {
+                        if ($e->getCode() !== 404) {
+                            throw $e;
+                        }
+                    }
+                },
+                function () use ($dataverseClient, $dataset, &$packager): void {
+                    $packager = $dataverseClient->getDatasetActions()->createPackage($dataset);
                 }
             );
         } catch (UploadNotSentException $e) {
