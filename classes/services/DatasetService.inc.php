@@ -34,8 +34,9 @@ class DatasetService extends DataverseService
 
     public function deposit(Submission $submission, Dataset $dataset): array
     {
-        $dataverseClient = new DataverseClient();
+        $dataverseClient = $this->getDataverseClient();
         $files = array_values($dataset->getFiles());
+        $packager = null;
         try {
             $completed = Capsule::table('dataverse_deposits')->where('submission_id', $submission->getId())
                 ->where('state', 'complete')->first();
@@ -76,8 +77,8 @@ class DatasetService extends DataverseService
             $workflow->run(
                 $submission->getId(),
                 $manifest,
-                function () use ($dataverseClient, $dataset): string {
-                    return $dataverseClient->getDatasetActions()->create($dataset)->getPersistentId();
+                function () use ($dataverseClient, &$packager): string {
+                    return $dataverseClient->getDatasetActions()->createFromPackage($packager)->getPersistentId();
                 },
                 function (string $persistentId, int $key) use ($dataverseClient, $files): array {
                     $file = $files[$key];
@@ -90,13 +91,27 @@ class DatasetService extends DataverseService
                 function (string $persistentId) use ($submission): void {
                     $this->createStudy($submission, $persistentId);
                     $this->completeDeposit($submission, $persistentId);
+                },
+                function (string $persistentId) use ($dataverseClient): void {
+                    try {
+                        $dataverseClient->getDatasetActions()->delete($persistentId);
+                    } catch (DataverseException $e) {
+                        if ($e->getCode() !== 404) {
+                            throw $e;
+                        }
+                    }
+                },
+                function () use ($dataverseClient, $dataset, &$packager): void {
+                    $packager = $dataverseClient->getDatasetActions()->createPackage($dataset);
                 }
             );
         } catch (UploadNotSentException $e) {
+            $params = ['error' => $e->getMessage(), 'fileName' => $e->getFileName()];
+            $this->logDepositFailure($submission, 'plugins.generic.dataverse.error.datasetFileDeposit', $params);
             return [
                 'status' => 'Error',
                 'message' => 'plugins.generic.dataverse.error.datasetFileDeposit',
-                'messageParams' => ['error' => $e->getMessage(), 'fileName' => $e->getFileName()],
+                'messageParams' => $params,
             ];
         } catch (Throwable $e) {
             $state = 'unreserved';
@@ -116,10 +131,12 @@ class DatasetService extends DataverseService
                 . ' category=' . ($e instanceof DataverseException ? $e->getFailureCategory() : 'local')
                 . ' exception=' . get_class($e));
             if ($e instanceof DataverseException && !in_array($state, ['creating', 'uploading', 'unavailable'], true)) {
+                $params = ['error' => $e->getMessage()];
+                $this->logDepositFailure($submission, 'plugins.generic.dataverse.error.datasetDeposit', $params);
                 return [
                     'status' => 'Error',
                     'message' => 'plugins.generic.dataverse.error.datasetDeposit',
-                    'messageParams' => ['error' => $e->getMessage()],
+                    'messageParams' => $params,
                 ];
             }
             return [
@@ -127,9 +144,23 @@ class DatasetService extends DataverseService
                 'message' => 'plugins.generic.dataverse.error.depositPending',
                 'messageParams' => ['error' => __('plugins.generic.dataverse.error.depositPending')],
             ];
+        } finally {
+            if ($packager) {
+                $packager->clear();
+            }
         }
         $this->clearDepositedDrafts($submission->getId(), $manifest);
         return ['status' => 'Success'];
+    }
+
+    private function logDepositFailure(Submission $submission, string $message, array $params): void
+    {
+        try {
+            $this->registerEventLog($submission, $message, $params);
+        } catch (Throwable $e) {
+            error_log('Dataverse deposit failure could not be logged: submission=' . $submission->getId()
+                . ' exception=' . get_class($e));
+        }
     }
 
     private function clearDepositedDrafts(int $submissionId, array $manifest): void

@@ -3,6 +3,8 @@
 use Illuminate\Database\Capsule\Manager as Capsule;
 
 import('lib.pkp.tests.DatabaseTestCase');
+import('classes.core.Services');
+import('plugins.generic.dataverse.dataverseAPI.packagers.NativeAPIDatasetPackager');
 import('plugins.generic.dataverse.classes.deposit.DepositRepository');
 import('plugins.generic.dataverse.classes.dataverseStudy.DataverseStudyDAO');
 import('plugins.generic.dataverse.classes.services.DatasetService');
@@ -177,6 +179,74 @@ class DepositRepositoryTest extends DatabaseTestCase
         } catch (RuntimeException $e) {
             $this->assertSame('ready', Capsule::table('dataverse_deposits')->where('submission_id', $this->submissionId)->value('state'));
         }
+    }
+
+    public function testDatasetRejectedByDataverseIsLoggedForTheReport(): void
+    {
+        if (defined('PHPUNIT_CURRENT_MOCK_ENV') && PHPUNIT_CURRENT_MOCK_ENV === 'env1') {
+            $this->markTestSkipped('OJS 3.3 env1 MockValidation lacks isLoggedInAs; run this integration test with env2.');
+        }
+        $errorLog = ini_get('error_log');
+        ini_set('error_log', '/dev/null');
+        import('lib.pkp.classes.session.SessionManager');
+        $sessionManager = $this->getMockBuilder(SessionManager::class)
+            ->disableOriginalConstructor()
+            ->setMethods(['getUserSession'])
+            ->getMock();
+        $sessionManager->method('getUserSession')->willReturn(DAORegistry::getDAO('SessionDAO')->newDataObject());
+        Registry::set('sessionManager', $sessionManager);
+        import('classes.core.Request');
+        $request = $this->getMockBuilder(Request::class)
+            ->disableOriginalConstructor()
+            ->setMethods(['getUser'])
+            ->getMock();
+        $request->method('getUser')->willReturn(DAORegistry::getDAO('UserDAO')->getById(1));
+        Registry::set('request', $request);
+        import('plugins.generic.dataverse.classes.dataverseConfiguration.DataverseConfigurationDAO');
+        DAORegistry::registerDAO('DataverseConfigurationDAO', new DataverseConfigurationDAO());
+        import('plugins.generic.dataverse.dataverseAPI.DataverseClient');
+        import('plugins.generic.dataverse.dataverseAPI.actions.DatasetActions');
+        import('plugins.generic.dataverse.classes.entities.DatasetFile');
+        $datasetActions = $this->getMockBuilder(DatasetActions::class)
+            ->disableOriginalConstructor()
+            ->setMethods(['createPackage', 'createFromPackage'])
+            ->getMock();
+        $datasetActions->method('createPackage')->willReturn(
+            $this->getMockBuilder(NativeAPIDatasetPackager::class)->disableOriginalConstructor()->setMethods(['clear'])->getMock()
+        );
+        $datasetActions->method('createFromPackage')->willThrowException(DataverseException::fromTransferException(
+            new GuzzleHttp\Exception\ClientException(
+                'rejected',
+                new GuzzleHttp\Psr7\Request('POST', 'https://example.test/api/dataverses/test/datasets'),
+                new GuzzleHttp\Psr7\Response(400, [], '{"message":"Invalid license"}')
+            )
+        ));
+        $client = $this->getMockBuilder(DataverseClient::class)
+            ->disableOriginalConstructor()
+            ->setMethods(['getDatasetActions'])
+            ->getMock();
+        $client->method('getDatasetActions')->willReturn($datasetActions);
+        $service = $this->getMockBuilder(DatasetService::class)->setMethods(['getDataverseClient'])->getMock();
+        $service->method('getDataverseClient')->willReturn($client);
+        $file = new DatasetFile();
+        $file->setId(7);
+        $file->setOriginalFileName('data.csv');
+        $file->setPath(__FILE__);
+        $dataset = new Dataset();
+        $dataset->setFiles([$file]);
+
+        try {
+            $result = $service->deposit(Services::get('submission')->get($this->submissionId), $dataset);
+        } finally {
+            ini_set('error_log', $errorLog);
+        }
+
+        $this->assertSame('plugins.generic.dataverse.error.datasetDeposit', $result['message']);
+        $this->assertSame(1, Capsule::table('event_log')
+            ->where('assoc_type', ASSOC_TYPE_SUBMISSION)
+            ->where('assoc_id', $this->submissionId)
+            ->where('message', 'plugins.generic.dataverse.error.datasetDeposit')
+            ->count());
     }
 
     public function testFinalizationUpdatesPublicationAndWritesEventWithCoreServices(): void

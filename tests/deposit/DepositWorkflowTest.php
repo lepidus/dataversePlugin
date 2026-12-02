@@ -254,19 +254,203 @@ class DepositWorkflowTest extends TestCase
         });
     }
 
-    public function testChangedSourceSelectionCannotResumePartialDeposit(): void
+    private function failingCallback(string $message): callable
+    {
+        return function () use ($message): void {
+            $this->fail($message);
+        };
+    }
+
+    private function rejectedUpload(): callable
+    {
+        return function (): array {
+            throw new UploadNotSentException('data.zip', new DataverseException('File too large'));
+        };
+    }
+
+    public function testChangedSourceSelectionIsAdoptedBeforeTheDatasetIsCreated(): void
     {
         $repository = new MemoryDepositRepository();
         $repository->reserve(1, $this->manifest);
         $workflow = new DepositWorkflow($repository);
-        $this->expectException(RuntimeException::class);
-        $workflow->run(1, [['sourceId' => 8]], function (): void {
-            $this->fail('Duplicate dataset');
+        $changedManifest = [['sourceId' => 8, 'sha256' => 'def', 'size' => 3, 'name' => 'other.csv']];
+
+        $workflow->run(1, $changedManifest, function (): string {
+            return 'doi:10.1234/ABC';
+        }, function (): array {
+            return [['id' => 10]];
         }, function (): void {
-            $this->fail('Duplicate upload');
-        }, function (): void {
-            $this->fail('Duplicate finalization');
         });
+
+        $this->assertSame('complete', $repository->operation['state']);
+        $this->assertSame($changedManifest, json_decode($repository->operation['manifest'], true));
+    }
+
+    public function testFileReplacedAfterARejectedUploadReplacesThePartialDataset(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $discarded = [];
+        $persistentIds = ['doi:10.1234/FIRST', 'doi:10.1234/SECOND'];
+        $create = function () use (&$persistentIds): string {
+            return array_shift($persistentIds);
+        };
+        $discard = function (string $persistentId) use (&$discarded): void {
+            $discarded[] = $persistentId;
+        };
+        $changedManifest = [['sourceId' => 8, 'sha256' => 'def', 'size' => 3, 'name' => 'other.csv']];
+
+        try {
+            $workflow->run(1, $this->manifest, $create, $this->rejectedUpload(), function (): void {
+            }, $discard);
+        } catch (UploadNotSentException $e) {
+        }
+        $workflow->run(1, $changedManifest, $create, function (): array {
+            return [['id' => 11]];
+        }, function (): void {
+        }, $discard);
+
+        $this->assertSame(['doi:10.1234/FIRST'], $discarded);
+        $this->assertSame('complete', $repository->operation['state']);
+        $this->assertSame('doi:10.1234/SECOND', $repository->operation['persistent_id']);
+    }
+
+    public function testDiscardWithLostResponseIsFinishedByTheNextAttempt(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        try {
+            $workflow->run(1, $this->manifest, function (): string {
+                return 'doi:10.1234/FIRST';
+            }, $this->rejectedUpload(), function (): void {
+            });
+        } catch (UploadNotSentException $e) {
+        }
+        $changedManifest = [['sourceId' => 8, 'sha256' => 'def', 'size' => 3, 'name' => 'other.csv']];
+        try {
+            $workflow->run(
+                1,
+                $changedManifest,
+                $this->failingCallback('Created before the discard finished'),
+                $this->failingCallback('Upload'),
+                $this->failingCallback('Complete'),
+                function (): void {
+                    throw new DataverseException('Response lost after the remote deletion');
+                }
+            );
+        } catch (DataverseException $e) {
+        }
+        $this->assertSame('discarding', $repository->operation['state']);
+        $discarded = [];
+
+        $workflow->run(1, $this->manifest, function (): string {
+            return 'doi:10.1234/SECOND';
+        }, function (): array {
+            return [['id' => 11]];
+        }, function (): void {
+        }, function (string $persistentId) use (&$discarded): void {
+            $discarded[] = $persistentId;
+        });
+
+        $this->assertSame(['doi:10.1234/FIRST'], $discarded);
+        $this->assertSame('complete', $repository->operation['state']);
+    }
+
+    public function testChangedSelectionInAnotherRepositoryNeedsReconciliation(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        try {
+            $workflow->run(1, [['sourceId' => 4, 'repository' => 'https://a.example/dataverse/x']], function (): string {
+                return 'doi:10.1234/ABC';
+            }, $this->rejectedUpload(), function (): void {
+            });
+        } catch (UploadNotSentException $e) {
+        }
+
+        $this->expectException(RuntimeException::class);
+        $workflow->run(
+            1,
+            [['sourceId' => 8, 'repository' => 'https://b.example/dataverse/y']],
+            $this->failingCallback('Created'),
+            $this->failingCallback('Upload'),
+            $this->failingCallback('Complete'),
+            $this->failingCallback('Discarded a dataset of another repository')
+        );
+    }
+
+    public function testRejectionIsReportedWhenTheDepositCannotBeRetired(): void
+    {
+        $repository = new class () extends MemoryDepositRepository {
+            public function transition(int $submissionId, string $from, string $to, array $values = []): void
+            {
+                if ($to === 'retired') {
+                    throw new RuntimeException('Concurrent mutation');
+                }
+                parent::transition($submissionId, $from, $to, $values);
+            }
+        };
+        $rejection = DataverseException::fromTransferException(new ClientException(
+            'rejected',
+            new Request('POST', 'https://example.test/api/dataverses/test/datasets'),
+            new Response(400, [], '{"message":"Invalid license"}')
+        ));
+
+        try {
+            (new DepositWorkflow($repository))->run(1, $this->manifest, function () use ($rejection): string {
+                throw $rejection;
+            }, $this->failingCallback('Upload'), $this->failingCallback('Complete'));
+            $this->fail('Dataverse rejected the dataset');
+        } catch (Throwable $e) {
+            $this->assertSame($rejection, $e);
+        }
+    }
+
+    public function testCreationIsPreparedOnlyWhileTheDepositIsReserved(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+        $preparations = 0;
+        $prepare = function () use (&$preparations): void {
+            $preparations++;
+        };
+
+        try {
+            $workflow->run(1, $this->manifest, function (): string {
+                return 'doi:10.1234/ABC';
+            }, $this->rejectedUpload(), function (): void {
+            }, null, $prepare);
+        } catch (UploadNotSentException $e) {
+        }
+        $workflow->run(1, $this->manifest, $this->failingCallback('Created again'), function (): array {
+            return [['id' => 10]];
+        }, function (): void {
+        }, null, $prepare);
+
+        $this->assertSame(1, $preparations);
+    }
+
+    public function testLocalFailureWhilePreparingKeepsTheDepositReserved(): void
+    {
+        $repository = new MemoryDepositRepository();
+        $workflow = new DepositWorkflow($repository);
+
+        try {
+            $workflow->run(
+                1,
+                $this->manifest,
+                $this->failingCallback('Created without a package'),
+                $this->failingCallback('Upload'),
+                $this->failingCallback('Complete'),
+                null,
+                function (): void {
+                    throw new RuntimeException('No space left on device');
+                }
+            );
+        } catch (RuntimeException $e) {
+        }
+
+        $this->assertSame('reserved', $repository->operation['state']);
     }
 
     public function testCompletedDepositRejectsChangedSourceSelection(): void
