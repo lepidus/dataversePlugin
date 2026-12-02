@@ -1,6 +1,5 @@
 <?php
 
-use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\TransferException;
 
 class DataverseException extends Exception
@@ -79,7 +78,11 @@ class DataverseException extends Exception
     public function wasNotSent(): bool
     {
         $previous = $this->getPrevious();
-        if (!$previous instanceof ConnectException) {
+        if (
+            !$previous instanceof TransferException
+            || !method_exists($previous, 'getHandlerContext')
+            || (method_exists($previous, 'hasResponse') && $previous->hasResponse())
+        ) {
             return false;
         }
 

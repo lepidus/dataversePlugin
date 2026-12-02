@@ -8,11 +8,7 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
 {
     public function get(): DataverseCollection
     {
-        $cache = $this->cacheManager->getFileCache(
-            $this->contextId,
-            'dataverse_collection',
-            [$this, 'cacheDismiss']
-        );
+        $cache = $this->getCache('dataverse_collection');
 
         $dataverseCollection = $cache->getContents();
         $currentCacheTime = time() - $cache->getCacheTime();
@@ -34,11 +30,7 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
 
     public function getRoot(): DataverseCollection
     {
-        $cache = $this->cacheManager->getFileCache(
-            $this->contextId,
-            'root_dataverse_collection',
-            [$this, 'cacheDismiss']
-        );
+        $cache = $this->getCache('root_dataverse_collection');
 
         $rootDataverseCollection = $cache->getContents();
         $currentCacheTime = time() - $cache->getCacheTime();
@@ -60,11 +52,7 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
 
     public function getLicenses(): array
     {
-        $cache = $this->cacheManager->getFileCache(
-            $this->contextId,
-            'dataverse_licenses',
-            [$this, 'cacheDismiss']
-        );
+        $cache = $this->getCache('dataverse_licenses');
 
         $dataverseLicenses = $cache->getContents();
         $currentCacheTime = time() - $cache->getCacheTime();
