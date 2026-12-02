@@ -75,8 +75,8 @@ class NotifyDataverseTokenExpiration extends ScheduledTask
 
         $email->from($context->getData('contactEmail'), $context->getData('contactName'));
         $email->to($recipients);
-        $email->subject($emailTemplate->getLocalizedData('subject'));
-        $email->body($emailTemplate->getLocalizedData('body'));
+        $email->subject($emailTemplate?->getLocalizedData('subject') ?: __('emails.dataverseTokenExpiration.subject'));
+        $email->body($emailTemplate?->getLocalizedData('body') ?: __('emails.dataverseTokenExpiration.body'));
 
         Mail::send($email);
     }

@@ -1,6 +1,10 @@
 <?php
 
 use APP\core\Application;
+use APP\plugins\generic\dataverse\classes\entities\DataverseCollection;
+use APP\plugins\generic\dataverse\dataverseAPI\actions\DataverseCollectionActions;
+use Illuminate\Support\Facades\Mail;
+use PKP\emailTemplate\Repository as EmailTemplateRepository;
 use APP\plugins\generic\dataverse\classes\mail\mailables\DataverseTokenExpiration;
 use PKP\tests\PKPTestCase;
 use PKP\security\Role;
@@ -56,6 +60,30 @@ class NotifyDataverseTokenExpirationTest extends PKPTestCase
         ];
 
         $this->assertEquals($expectedRecipients, $recipients);
+    }
+
+    public function testExpirationIsSentFromTheLocaleWhenTheEmailTemplateIsMissing(): void
+    {
+        Mail::fake();
+        $templates = $this->createMock(EmailTemplateRepository::class);
+        $templates->method('getByKey')->willReturn(null);
+        app()->instance(EmailTemplateRepository::class, $templates);
+        $context = Application::getContextDAO()->newDataObject();
+        $context->setId(42);
+        $context->setData('contactEmail', 'contact@example.org');
+        $context->setData('contactName', 'Primary Contact');
+        $collection = new DataverseCollection();
+        $collection->setName('Test collection');
+        $collectionActions = $this->createMock(DataverseCollectionActions::class);
+        $collectionActions->method('get')->willReturn($collection);
+
+        (new ReflectionMethod(NotifyDataverseTokenExpiration::class, 'sendNotificationEmail'))
+            ->invoke($this->createTestableClass(), $collectionActions, '2026-12-31', $context);
+
+        Mail::assertSent(
+            DataverseTokenExpiration::class,
+            fn (DataverseTokenExpiration $email) => $email->subject === __('emails.dataverseTokenExpiration.subject')
+        );
     }
 
     public function testCollectionNameCannotAddMarkupToTheEmail(): void

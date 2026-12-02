@@ -282,10 +282,9 @@ class DataverseController extends PKPBaseController
         );
         $emailTemplate = Repo::emailTemplate()->getByKey($context->getId(), $email::getEmailTemplateKey());
 
-        return Mail::compileParams(
-            (string) $emailTemplate?->getLocalizedData('body'),
-            $email->getData(Locale::getLocale())
-        );
+        $body = $emailTemplate?->getLocalizedData('body') ?: __('emails.datasetDeleteNotification.body');
+
+        return Mail::compileParams($body, $email->getData(Locale::getLocale()));
     }
 
     private function canAssociateDataset(): bool

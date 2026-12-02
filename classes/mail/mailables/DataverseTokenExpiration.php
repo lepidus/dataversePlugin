@@ -5,13 +5,11 @@ namespace APP\plugins\generic\dataverse\classes\mail\mailables;
 use PKP\context\Context;
 use PKP\mail\Mailable;
 use PKP\mail\traits\Configurable;
-use PKP\mail\traits\Recipient;
 use PKP\security\Role;
 
 class DataverseTokenExpiration extends Mailable
 {
     use Configurable;
-    use Recipient;
 
     protected static ?string $name = 'emails.dataverseTokenExpiration.name';
     protected static ?string $description = 'emails.dataverseTokenExpiration.description';
