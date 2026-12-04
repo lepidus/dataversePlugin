@@ -78,6 +78,9 @@ msgstr "It is required to select the event to publish the research data."
 msgid "plugins.generic.dataverse.settings.dataverseUrlRequired"
 msgstr "Dataverse URL is required."
 
+msgid "plugins.generic.dataverse.settings.dataverseUrlFormat"
+msgstr "Enter the full HTTPS address of the Dataverse collection, for example: https://demo.dataverse.org/dataverse/anotherdemo."
+
 msgid "plugins.generic.dataverse.settings.dataverseUrlNotValid"
 msgstr "Unable to connect to Dataverse. Error returned: {$msg}"
 
@@ -167,6 +170,9 @@ msgstr "Error depositing research data to Dataverse: {$error}<br>"
 
 msgid "plugins.generic.dataverse.error.depositPending"
 msgstr "The deposit has not been confirmed. Contact the journal to check the existing deposit before trying again."
+
+msgid "plugins.generic.dataverse.error.depositPending.author"
+msgstr "The deposit has not been confirmed. Contact the journal to check the existing deposit before trying again.<br>"
 
 msgid "plugins.generic.dataverse.error.researchDataFileMissing"
 msgstr "Research data files no longer available: {$fileNames}. Delete them and upload them again before submitting the research data."

@@ -245,7 +245,11 @@ class DatasetHandler extends APIHandler
             $dataset = $dataverseClient->getDatasetActions()->get($study->getPersistentId());
         } catch (DataverseException $e) {
             if ($e->getCode() === 404) {
-                DAORegistry::getDAO('DataverseStudyDAO')->deleteStudy($study);
+                try {
+                    $this->getDatasetService()->removeMissingDataset($study);
+                } catch (RuntimeException $conflict) {
+                    return $response->withStatus(409)->withJsonError('plugins.generic.dataverse.error.depositPending');
+                }
 
                 return $response->withStatus(404)->withJsonError('api.404.resourceNotFound');
             }

@@ -81,6 +81,9 @@ msgstr "É obrigatório escolher o evento para publicar os dados de pesquisa."
 msgid "plugins.generic.dataverse.settings.dataverseUrlRequired"
 msgstr "O endereço URL do Dataverse é obrigatório."
 
+msgid "plugins.generic.dataverse.settings.dataverseUrlFormat"
+msgstr "Informe o endereço HTTPS completo da coleção do Dataverse, por exemplo: https://demo.dataverse.org/dataverse/anotherdemo."
+
 msgid "plugins.generic.dataverse.settings.dataverseUrlNotValid"
 msgstr "Não foi possível conectar ao Dataverse. Erro retornado: {$msg}"
 
@@ -170,6 +173,9 @@ msgstr "Erro ao depositar dados de pesquisa no Dataverse: {$error}<br>"
 
 msgid "plugins.generic.dataverse.error.depositPending"
 msgstr "O depósito não foi confirmado. Entre em contato com a revista para verificar o depósito existente antes de tentar novamente."
+
+msgid "plugins.generic.dataverse.error.depositPending.author"
+msgstr "O depósito não foi confirmado. Entre em contato com a revista para verificar o depósito existente antes de tentar novamente.<br>"
 
 msgid "plugins.generic.dataverse.error.researchDataFileMissing"
 msgstr "Arquivos de dados de pesquisa que não estão mais disponíveis: {$fileNames}. Exclua-os e envie-os novamente antes de submeter os dados de pesquisa."
