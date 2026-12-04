@@ -1,6 +1,7 @@
 <?php
 
 use APP\plugins\generic\dataverse\classes\dataverseConfiguration\DataverseConfigurationDAO;
+use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\classes\facades\Repo;
 use APP\plugins\generic\dataverse\classes\migrations\UniquePersistentIdMigration;
 use APP\plugins\generic\dataverse\classes\services\DatasetService;
@@ -8,7 +9,11 @@ use APP\plugins\generic\dataverse\dataverseAPI\DataverseClient;
 use APP\plugins\generic\dataverse\tests\helpers\CreatesTestContext;
 use APP\publication\Publication;
 use APP\submission\Submission;
+use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PKP\context\Context;
@@ -91,6 +96,65 @@ class DatasetAssociationTest extends PKPTestCase
             ->whereIn('submission_id', [$this->submissionId, $this->otherSubmissionId])
             ->whereRaw('UPPER(persistent_id) = ?', [self::PERSISTENT_ID_IN_UPPER_CASE])
             ->count();
+    }
+
+    private function mockFailedCollectionCheck(DataverseException $failure): void
+    {
+        $datasetActions = Mockery::mock();
+        $datasetActions->shouldReceive('findInCurrentCollection')->andThrow($failure);
+        $client = Mockery::mock('overload:' . DataverseClient::class);
+        $client->shouldReceive('getDatasetActions')->andReturn($datasetActions);
+    }
+
+    public function testDatasetIsNotSaidToBeMissingWhenDataverseIsUnreachable(): void
+    {
+        ini_set('error_log', '/dev/null');
+        $this->mockFailedCollectionCheck(DataverseException::unreachable());
+
+        $result = (new DatasetService())->associate($this->submissionId, self::PERSISTENT_ID);
+
+        $this->assertSame('unavailable', $result['status']);
+        $this->assertSame('plugins.generic.dataverse.error.unavailable', $result['message']);
+    }
+
+    private function refusal(int $status, string $message): DataverseException
+    {
+        return DataverseException::fromTransferException(new ClientException(
+            $message,
+            new Request('GET', 'https://demo.dataverse.org/api/datasets/:persistentId'),
+            new Response($status, [], json_encode(['status' => 'ERROR', 'message' => $message]))
+        ));
+    }
+
+    public static function refusedLookups(): array
+    {
+        return [
+            'not found' => [404, 'Dataset not found'],
+            'not allowed' => [403, 'User is not permitted to view the dataset'],
+            'bad request' => [400, 'Invalid persistent identifier'],
+        ];
+    }
+
+    #[DataProvider('refusedLookups')]
+    public function testDatasetRefusedByDataverseIsReportedAsNotFound(int $status, string $message): void
+    {
+        $this->mockFailedCollectionCheck($this->refusal($status, $message));
+
+        $result = (new DatasetService())->associate($this->submissionId, self::PERSISTENT_ID);
+
+        $this->assertSame('notFound', $result['status']);
+        $this->assertSame('plugins.generic.dataverse.error.associate.notFound', $result['message']);
+    }
+
+    public function testInvalidTokenIsReportedWhenAssociating(): void
+    {
+        ini_set('error_log', '/dev/null');
+        $this->mockFailedCollectionCheck($this->refusal(401, 'Bad API key'));
+
+        $result = (new DatasetService())->associate($this->submissionId, self::PERSISTENT_ID);
+
+        $this->assertSame('unavailable', $result['status']);
+        $this->assertSame('plugins.generic.dataverse.error.invalidToken', $result['message']);
     }
 
     public function testDatasetAssociatedConcurrentlyWithAnotherSubmissionIsNotAssociatedTwice(): void

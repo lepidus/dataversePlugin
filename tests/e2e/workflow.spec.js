@@ -109,6 +109,27 @@ test.describe('as the author', () => {
 		await expect(reason).toHaveValue('Has sensitive data');
 	});
 
+	test('data statement panel saves a statement that needs neither URLs nor a justification', async ({page}) => {
+		const submission = createWorkflowSubmission('submitted', {
+			dataStatement: {dataStatementTypes: [4]},
+		});
+		let form = await openDataStatement(page, submission);
+
+		await statementType(form, 4).uncheck();
+		await statementType(form, 1).check();
+		await saveForm(page, form);
+		await expect(form.getByText('This field is required.')).toHaveCount(0);
+
+		await page.reload();
+		form = await openDataStatement(page, submission);
+		await expect(statementType(form, 1)).toBeChecked();
+		await expect(statementType(form, 4)).not.toBeChecked();
+
+		await statementType(form, 5).check();
+		await form.getByRole('button', {name: 'Save'}).click();
+		await expect(form.getByText('It is required to inform the justification for the unavailability of the data.', {exact: true})).toBeVisible();
+	});
+
 	test('research data metadata is edited in the panel', async ({page}) => {
 		const submission = createDepositedSubmission();
 		let panel = await openResearchData(page, submission);

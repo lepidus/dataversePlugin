@@ -190,7 +190,16 @@ never with the Guzzle message, which carries the request URL and therefore the s
 Failures throw `DataverseException`, logged as a JSON line with the operation and
 `getFailureCategory()` (`timeout`, `connection`, `authentication` or `http`) and the HTTP status Dataverse returned, if any. A timeout means the outcome is unknown,
 not that the operation failed. Callers are expected to catch it and degrade gracefully — an unreachable
-Dataverse should produce a notice or a disabled tab, never a fatal error. `packagers/NativeAPIDatasetPackager`
+Dataverse should produce a notice or a disabled tab, never a fatal error. A request that never reached Dataverse
+(`DataverseException::wasNotSent()`) marks the server unreachable for that context for 5 minutes (`dataverse_unreachable`
+in the cache, cleared when the settings are saved): meanwhile reads (`GET`, not downloads) fail at once with the
+unavailable error instead of waiting for the connection limit on every page. Writes are still sent, and the first one
+that succeeds clears the mark, but a file upload does not get that far: it polls the dataset's locks first, and that read
+is refused. Only requests to the configured server's origin set or check the mark, so a storage host that a download is
+redirected to cannot block Dataverse itself; refused reads are logged with the category `unreachable`. The
+`Schema::get::submission` hook, which runs on almost every request, public pages included, reads only the names of the
+collection's required fields, kept in the cache without expiry (`getRequiredMetadataFieldNames()`) and refreshed whenever
+the required metadata is fetched; it reaches Dataverse only when that entry is missing. `packagers/NativeAPIDatasetPackager`
 serializes a `Dataset` into the JSON the Native API expects; `search/DataverseSearchBuilder` builds search queries.
 
 `DatasetFileActions::add()` polls the dataset's `Ingest` locks (up to 30 s, on the monotonic clock) before every upload,
@@ -255,12 +264,18 @@ size, SHA-256) and the receipt of every confirmed upload. `DepositWorkflow` writ
 — `reserved` → `creating` → `ready` ⇄ `uploading` → `finalizing` → `complete` — through `DepositRepository`, whose
 transitions only succeed for the expected state and revision. A retry in `ready` sends the dataset metadata again
 (`DatasetActions::update()`, so edits made after the interruption are kept), reuses the persistent ID and skips
-uploaded files. A retry whose file selection changed adopts it while still `reserved`; in `ready` it moves to `discarding`
+uploaded files. `DatasetService::deposit()` builds the creation package (`DatasetActions::createPackage()`, which reads
+the collection's required metadata) through the workflow's `prepareCreation` step, which runs only while the operation is
+`reserved` and before it moves to `creating`, so a failure there never leaves the operation in `creating`. A retry whose file selection changed adopts it while still `reserved`; in `ready` it moves to `discarding`
 before deleting the partial dataset (a 404 counts as deleted), so no other request can upload to it meanwhile, then
 retires the operation and starts over, unless the Dataverse URL changed, which needs reconciliation. A request that
 finds `discarding` repeats the deletion before anything else, since a lost response leaves its outcome unknown. A request that finds `creating` or `uploading` is refused, because a lost response does not prove
-the mutation failed; those records are reconciled by hand (see the README). A 4xx response does prove it:
-`DataverseException::wasRejected()` is true for it, and for every `UploadNotSentException`, which
+the mutation failed; those records are reconciled by hand (see the README). A 4xx response does prove it, and so does
+a request that never reached Dataverse (cURL could not resolve the host or the proxy, connect, or finish the TLS
+handshake, or timed out before the transfer started — `pretransfer_time` 0; the cURL errno of the handler context
+decides, not the exception class: Guzzle raises `ConnectException` for timeouts and empty replies after the request was
+sent too, and a plain `RequestException` for a proxy it could not resolve):
+`DataverseException::wasRejected()` is true for both, and for every `UploadNotSentException`, which
 `DatasetFileActions::add()` raises when the ingest wait fails or Dataverse rejects the upload. A rejected creation retires
 the operation and a rejected upload moves it back from `uploading` to `ready`, so the cause can be fixed and the
 deposit tried again; `DatasetService` reports those with the error from Dataverse (`error.datasetFileDeposit` or
@@ -375,10 +390,12 @@ per context instead of going through `DataverseClient`.
 Recipients are site administrators, the context's default manager user group, and the context contact address,
 de-duplicated by email.
 
-`emailTemplates.xml` registers `DATAVERSE_TOKEN_EXPIRATION` (and `DATASET_DELETE_NOTIFICATION`), but the task
-only takes the **subject** from that template — the body is rendered directly from the
-`emails.dataverseTokenExpiration.body` locale string with `contextName`, `dataverseName` and
-`keyExpirationDate` parameters. Editing the installed email template in the UI will not change the body.
+`emailTemplates.xml` installs `DATAVERSE_TOKEN_EXPIRATION` and `DATASET_DELETE_NOTIFICATION`, and the mailables
+`classes/mail/mailables/DataverseTokenExpiration` and `DatasetDeleteNotification`, added through the `Mailer::Mailables`
+hook, list them in Settings › Emails. Both emails take the subject and the body from the installed template, so edits
+made there apply: the task sends the token template with `dataverseName` and `keyExpirationDate` (escaped by the
+mailable), and the delete form of the workflow panel is prefilled with the delete template compiled with
+`Mail::compileParams()`, as the core does for its own prefilled messages.
 
 ### Secrets
 

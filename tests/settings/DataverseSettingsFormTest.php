@@ -69,6 +69,46 @@ class DataverseSettingsFormTest extends DatabaseTestCase
         }
     }
 
+    public static function invalidCollectionUrls(): array
+    {
+        return [
+            'plain HTTP' => ['http://demo.dataverse.org/dataverse/anotherdemo'],
+            'server without a collection' => ['https://demo.dataverse.org/'],
+            'not an address' => ['demo.dataverse.org'],
+        ];
+    }
+
+    #[DataProvider('invalidCollectionUrls')]
+    public function testCollectionUrlMustBeAnHttpsAddressWithAPath(string $dataverseUrl): void
+    {
+        $errors = $this->submitForm([
+            'dataverseUrl' => $dataverseUrl,
+            'apiToken' => 'token',
+            'termsOfUse' => ['en' => 'https://example.com/terms'],
+            'datasetPublish' => 2,
+        ])->getErrorsArray();
+
+        $this->assertArrayHasKey('dataverseUrl', $errors);
+        $this->assertArrayNotHasKey('apiToken', $errors);
+    }
+
+    public function testEmptyCollectionUrlReportsOnlyThatItIsRequired(): void
+    {
+        $form = $this->submitForm([
+            'dataverseUrl' => '',
+            'apiToken' => 'token',
+            'termsOfUse' => ['en' => 'https://example.com/terms'],
+            'datasetPublish' => 2,
+        ]);
+
+        $this->assertSame(__('plugins.generic.dataverse.settings.dataverseUrlRequired'), $form->getErrorsArray()['dataverseUrl']);
+        $this->assertCount(1, array_filter(
+            $form->getErrorsArray(),
+            fn (string $field) => $field === 'dataverseUrl',
+            ARRAY_FILTER_USE_KEY
+        ));
+    }
+
     public function testInvalidApiTokenIsRejectedByDataverse(): void
     {
         $credentials = $this->dataverseCredentials();

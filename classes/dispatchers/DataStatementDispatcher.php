@@ -20,7 +20,7 @@ class DataStatementDispatcher extends DataverseDispatcher
         Hook::add('TemplateManager::display', [$this, 'addToDetailsStep']);
         Hook::add('Schema::get::publication', [$this, 'addDataStatementToPublicationSchema']);
         Hook::add('Publication::edit', [$this, 'dataStatementEditingCheck']);
-        Hook::add('Publication::validate', [$this, 'validateDataStatementUrls']);
+        Hook::add('Publication::validate', [$this, 'validateDataStatement']);
         Hook::add('Template::SubmissionWizard::Section::Review', [$this, 'addToReviewStep']);
         Hook::add('Submission::validateSubmit', [$this, 'validateSubmissionFields']);
         Hook::add('Templates::Preprint::Details', [$this, 'viewDataStatement']);
@@ -169,13 +169,14 @@ class DataStatementDispatcher extends DataverseDispatcher
         return false;
     }
 
-    public function validateDataStatementUrls(string $hookName, array $params): bool
+    public function validateDataStatement(string $hookName, array $params): bool
     {
         $errors = &$params[0];
         $publication = $params[1];
         $props = $params[2];
 
-        if (!$publication || !array_intersect(['dataStatementTypes', 'dataStatementUrls'], array_keys($props))) {
+        $dataStatementProps = ['dataStatementTypes', 'dataStatementUrls', 'dataStatementReason'];
+        if (!$publication || !array_intersect($dataStatementProps, array_keys($props))) {
             return false;
         }
 
@@ -184,19 +185,42 @@ class DataStatementDispatcher extends DataverseDispatcher
             return false;
         }
 
-        $dataStatementTypes = $props['dataStatementTypes'] ?? $publication->getData('dataStatementTypes');
-        if (!in_array(DataStatementService::DATA_STATEMENT_TYPE_REPO_AVAILABLE, (array) $dataStatementTypes)) {
-            return false;
+        $dataStatementTypes = (array) ($props['dataStatementTypes'] ?? $publication->getData('dataStatementTypes'));
+
+        if (in_array(DataStatementService::DATA_STATEMENT_TYPE_REPO_AVAILABLE, $dataStatementTypes)) {
+            $dataStatementUrls = (array) (array_key_exists('dataStatementUrls', $props)
+                ? $props['dataStatementUrls']
+                : $publication->getData('dataStatementUrls'));
+
+            if (empty($dataStatementUrls)) {
+                $errors['dataStatementUrls'] = [__('plugins.generic.dataverse.dataStatement.repoAvailable.urls.required')];
+            } elseif (!$this->allAreURLs($dataStatementUrls)) {
+                $errors['dataStatementUrls'] = [__('plugins.generic.dataverse.dataStatement.repoAvailable.urls.urlFormat')];
+            }
         }
 
-        $dataStatementUrls = (array) (array_key_exists('dataStatementUrls', $props)
-            ? $props['dataStatementUrls']
-            : $publication->getData('dataStatementUrls'));
+        if (in_array(DataStatementService::DATA_STATEMENT_TYPE_PUBLICLY_UNAVAILABLE, $dataStatementTypes)) {
+            $dataStatementReason = array_key_exists('dataStatementReason', $props)
+                ? $props['dataStatementReason']
+                : $publication->getData('dataStatementReason');
 
-        if (empty($dataStatementUrls)) {
-            $errors['dataStatementUrls'] = [__('plugins.generic.dataverse.dataStatement.repoAvailable.urls.required')];
-        } elseif (!$this->allAreURLs($dataStatementUrls)) {
-            $errors['dataStatementUrls'] = [__('plugins.generic.dataverse.dataStatement.repoAvailable.urls.urlFormat')];
+            if (!$this->hasReason($dataStatementReason)) {
+                $locale = $publication->getData('locale') ?? $submission->getData('locale');
+                $errors['dataStatementReason'] = [
+                    $locale => [__('plugins.generic.dataverse.dataStatement.publiclyUnavailable.reason.required')]
+                ];
+            }
+        }
+
+        return false;
+    }
+
+    private function hasReason($dataStatementReason): bool
+    {
+        foreach ((array) $dataStatementReason as $localizedReason) {
+            if (is_string($localizedReason) && trim($localizedReason) !== '') {
+                return true;
+            }
         }
 
         return false;
@@ -243,7 +267,7 @@ class DataStatementDispatcher extends DataverseDispatcher
         }
 
         if (in_array(DataStatementService::DATA_STATEMENT_TYPE_PUBLICLY_UNAVAILABLE, $dataStatementTypes)
-            && !$dataStatementReason
+            && !$this->hasReason($dataStatementReason)
         ) {
             $errors['dataStatementReason'] = [__('plugins.generic.dataverse.dataStatement.publiclyUnavailable.reason.required')];
         }

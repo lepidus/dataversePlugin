@@ -48,7 +48,7 @@ class DatasetMetadataForm extends FormComponent
                     'label' => __('plugins.generic.dataverse.metadataForm.description'),
                     'isRequired' => true,
                     'toolbar' => 'bold italic superscript subscript | link | blockquote bullist numlist | image | code',
-                    'plugins' => 'paste,link,lists,image,code',
+                    'plugins' => ['link', 'lists', 'image', 'code'],
                     'value' => $datasetMetadata['description']
                 ]))
                 ->addField(new FieldControlledVocab('datasetKeywords', [

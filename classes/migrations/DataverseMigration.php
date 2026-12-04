@@ -5,6 +5,7 @@ namespace APP\plugins\generic\dataverse\classes\migrations;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use PKP\install\DowngradeNotSupportedException;
 
 class DataverseMigration extends Migration
 {
@@ -48,5 +49,10 @@ class DataverseMigration extends Migration
         (new DepositMigration())->up();
         (new UniquePersistentIdMigration())->up();
         (new LaravelEncryptionMigration())->up();
+    }
+
+    public function down(): void
+    {
+        throw new DowngradeNotSupportedException();
     }
 }

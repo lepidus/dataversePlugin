@@ -46,6 +46,13 @@ class DataverseSettingsForm extends Form
             FormValidator::FORM_VALIDATOR_REQUIRED_VALUE,
             'plugins.generic.dataverse.settings.dataverseUrlRequired'
         ));
+        $this->addCheck(new FormValidatorCustom(
+            $this,
+            'dataverseUrl',
+            FormValidator::FORM_VALIDATOR_REQUIRED_VALUE,
+            'plugins.generic.dataverse.settings.dataverseUrlFormat',
+            fn (string $dataverseUrl): bool => $this->isCollectionUrl($dataverseUrl)
+        ));
         $this->addCheck(new FormValidator(
             $this,
             'apiToken',
@@ -121,7 +128,12 @@ class DataverseSettingsForm extends Form
 
     private function hasHttpsServer(DataverseConfiguration $configuration): bool
     {
-        return preg_match('/^https:\/\/[^\/]+\//', $configuration->getDataverseUrl()) === 1;
+        return $this->isCollectionUrl($configuration->getDataverseUrl());
+    }
+
+    private function isCollectionUrl(string $dataverseUrl): bool
+    {
+        return preg_match('/^https:\/\/[^\/]+\//', $dataverseUrl) === 1;
     }
 
     private function getStoredConfiguration(): DataverseConfiguration
@@ -179,6 +191,10 @@ class DataverseSettingsForm extends Form
 
     public function validateConfiguration(): bool
     {
+        if (!$this->isCollectionUrl((string) $this->getData('dataverseUrl'))) {
+            return true;
+        }
+
         $configuration = new DataverseConfiguration();
         $configuration->setDataverseUrl($this->getData('dataverseUrl'));
         $configuration->setApiToken($this->getData('apiToken'));
@@ -225,6 +241,8 @@ class DataverseSettingsForm extends Form
             'root_dataverse_collection',
             'dataverse_licenses',
             'dataverse_required_metadata',
+            'dataverse_required_metadata_field_names',
+            DataverseCollectionActions::UNREACHABLE_CACHE_ID,
         ];
 
         foreach ($cacheIds as $cacheId) {

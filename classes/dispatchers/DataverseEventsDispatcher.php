@@ -19,6 +19,8 @@ use APP\plugins\generic\dataverse\classes\dispatchers\DataverseDispatcher;
 use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\classes\exception\PublishedDatasetException;
 use APP\plugins\generic\dataverse\classes\facades\Repo;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DatasetDeleteNotification;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DataverseTokenExpiration;
 use APP\plugins\generic\dataverse\classes\factories\SubmissionDatasetFactory;
 use APP\plugins\generic\dataverse\classes\observers\listeners\DatasetDepositOnSubmission;
 use APP\plugins\generic\dataverse\classes\observers\listeners\ProcessDataverseDecisionsActions;
@@ -39,6 +41,7 @@ class DataverseEventsDispatcher extends DataverseDispatcher
         Hook::add('Form::config::before', [$this, 'addDatasetPublishNoticeInPublishing']);
         Hook::add('Publication::publish', [$this, 'publishDeposit'], Hook::SEQUENCE_CORE);
         Hook::add('TemplateManager::display', [$this, 'editDecisions']);
+        Hook::add('Mailer::Mailables', [$this, 'addMailables']);
         Hook::add('LoadComponentHandler', [$this, 'setupDataverseComponentHandlers']);
         Hook::add('Publication::edit', [$this, 'updateDatasetOnPublicationUpdate']);
     }
@@ -65,11 +68,9 @@ class DataverseEventsDispatcher extends DataverseDispatcher
 
         try {
             $dataverseClient = new DataverseClient();
-            $dataverseCollectionActions = $dataverseClient->getDataverseCollectionActions();
-            $requiredMetadata = $dataverseCollectionActions->getRequiredMetadata();
-            $metadataFields = $dataverseCollectionActions->getFlattenedFields($requiredMetadata);
-            foreach ($metadataFields as $field) {
-                $schema->properties->{'dataset' . ucfirst($field['name'])} = (object) [
+            $fieldNames = $dataverseClient->getDataverseCollectionActions()->getRequiredMetadataFieldNames();
+            foreach ($fieldNames as $fieldName) {
+                $schema->properties->{'dataset' . ucfirst($fieldName)} = (object) [
                     'type' => 'string',
                     'apiSummary' => true,
                     'validation' => ['nullable'],
@@ -212,6 +213,14 @@ class DataverseEventsDispatcher extends DataverseDispatcher
         $datasetService->publish($submission, $study);
     }
 
+    public function addMailables(string $hookName, array $params): bool
+    {
+        $mailables = $params[0];
+        $mailables->push(DatasetDeleteNotification::class, DataverseTokenExpiration::class);
+
+        return Hook::CONTINUE;
+    }
+
     public function editDecisions(string $hookName, array $params): void
     {
         $templateMgr = $params[0];
@@ -254,9 +263,7 @@ class DataverseEventsDispatcher extends DataverseDispatcher
                 return;
             }
         } catch (DataverseException $e) {
-            $templateMgr->assign([
-                'dataverseError' => 'Dataverse Error: ' . $e->getMessage(),
-            ]);
+            $this->addUnavailableResearchDataStep($templateMgr, $e);
             return;
         }
 
@@ -290,9 +297,7 @@ class DataverseEventsDispatcher extends DataverseDispatcher
 
             $rootDataverseCollection = $dataverseClient->getDataverseCollectionActions()->getRoot();
         } catch (DataverseException $e) {
-            $templateMgr->assign([
-                'dataverseError' => 'Dataverse Error: ' . $e->getMessage(),
-            ]);
+            $this->addUnavailableResearchDataStep($templateMgr, $e);
             return;
         }
 
@@ -326,7 +331,7 @@ class DataverseEventsDispatcher extends DataverseDispatcher
                 return;
             }
         } catch (DataverseException $e) {
-            error_log('Dataverse Error while editing Decline Decision: ' . $e->getMessage());
+            $this->addUnavailableResearchDataStep($templateMgr, $e);
             return;
         }
 
@@ -340,6 +345,30 @@ class DataverseEventsDispatcher extends DataverseDispatcher
 
         $decisionSteps = $templateMgr->getState('steps');
         $decisionSteps[] = $newDecisionStepForm->getState();
+        $templateMgr->setState(['steps' => $decisionSteps]);
+    }
+
+    private function addUnavailableResearchDataStep($templateMgr, DataverseException $e): void
+    {
+        error_log('Dataverse Error while editing a decision: ' . $e->getMessage());
+
+        $noticeForm = new FormComponent('researchDataUnavailable', '', FormComponent::ACTION_EMIT, []);
+        $noticeForm->addField(new \PKP\components\forms\FieldHTML('researchDataUnavailableNotice', [
+            'label' => __('plugins.generic.dataverse.researchData'),
+            'description' => __(
+                'plugins.generic.dataverse.decision.researchDataUnavailable',
+                $this->escapeHtmlParams(['error' => $e->getUserMessage()])
+            ),
+            'groupId' => 'default'
+        ]));
+
+        $decisionSteps = $templateMgr->getState('steps');
+        $decisionSteps[] = (new Form(
+            'researchDataUnavailable',
+            __('plugins.generic.dataverse.researchData'),
+            '',
+            $noticeForm
+        ))->getState();
         $templateMgr->setState(['steps' => $decisionSteps]);
     }
 

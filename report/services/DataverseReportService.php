@@ -6,6 +6,7 @@ use APP\core\Application;
 use APP\decision\Decision;
 use APP\submission\Submission;
 use PKP\db\DAORegistry;
+use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\classes\services\DataStatementService;
 use APP\plugins\generic\dataverse\dataverseAPI\search\DataverseSearchBuilder;
 use APP\plugins\generic\dataverse\report\classes\DataStatementStats;
@@ -121,7 +122,7 @@ class DataverseReportService
         return $this->getStatementStatistics();
     }
 
-    public function countDatasetFiles(): int
+    public function countDatasetFiles(): ?int
     {
         $submissionsWithDataset = $this->getQueryBuilder()->filterWithDataset()->getQuery()->get();
 
@@ -134,7 +135,12 @@ class DataverseReportService
             $searchBuilder->addFilterQuery('parentIdentifier', $submission->persistent_id);
         }
 
-        return $searchBuilder->count();
+        try {
+            return $searchBuilder->count();
+        } catch (DataverseException $e) {
+            error_log('Dataverse report could not count the dataset files: ' . $e->getMessage());
+            return null;
+        }
     }
 
     public function getQueryBuilder(array $args = []): DataverseReportQueryBuilder

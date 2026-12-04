@@ -74,6 +74,9 @@ msgstr "Se requiere seleccionar el evento para publicar los datos de investigaci
 msgid "plugins.generic.dataverse.settings.dataverseUrlRequired"
 msgstr "Se requiere la URL del Dataverse."
 
+msgid "plugins.generic.dataverse.settings.dataverseUrlFormat"
+msgstr "Introduzca la dirección HTTPS completa de la colección de Dataverse, por ejemplo: https://demo.dataverse.org/dataverse/anotherdemo."
+
 msgid "plugins.generic.dataverse.settings.dataverseUrlNotValid"
 msgstr "No se puede conectar a Dataverse. Error devuelto: {$msg}"
 
@@ -254,6 +257,9 @@ msgid "plugins.generic.dataverse.modal.confirmDatasetPublish"
 msgstr ""
 "¿Realmente deseas publicar los datos de investigación relacionados con este envío? Esta acción no se puede deshacer.<br>"
 "Antes de continuar, asegúrate de que sean adecuados para su publicación en <a href=\"{$serverUrl}\" target=\"_new\">{$serverName}</a>.<br>"
+
+msgid "plugins.generic.dataverse.decision.researchDataUnavailable"
+msgstr "No fue posible cargar los datos de investigación desde Dataverse, por lo que esta decisión no modificará el conjunto de datos. Error devuelto: {$error}"
 
 msgid "plugins.generic.dataverse.decision.selectDataFiles.name"
 msgstr "Seleccionar archivos de datos"
@@ -622,3 +628,12 @@ msgstr "Archivos en datasets"
 
 msgid "plugins.generic.dataverse.error.sourceFileMissing"
 msgstr "El archivo {$fileName} seleccionado para el depósito ya no está disponible. Vuelva a cargarlo antes de depositar los datos de investigación."
+
+msgid "plugins.generic.dataverse.emailVariable.dataverseName"
+msgstr "Nombre de la colección de Dataverse"
+
+msgid "plugins.generic.dataverse.emailVariable.dataStatementUrl"
+msgstr "URL del envío en el flujo editorial"
+
+msgid "plugins.generic.dataverse.emailVariable.keyExpirationDate"
+msgstr "Fecha de vencimiento del token de la API de Dataverse"

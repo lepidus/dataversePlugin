@@ -34,6 +34,8 @@ abstract class DataverseActions
     protected $client;
 
     protected const ONE_DAY_SECONDS = 24 * 60 * 60;
+    public const UNREACHABLE_CACHE_ID = 'dataverse_unreachable';
+    private const UNREACHABLE_SECONDS = 5 * 60;
     private const MAX_DOWNLOAD_REDIRECTS = 5;
     private const DEFAULT_REQUEST_TIMEOUTS = [
         'read' => 15,
@@ -87,13 +89,28 @@ abstract class DataverseActions
             : Cache::get(self::getCacheKey($cacheId, $this->contextId));
     }
 
-    protected function putCached(string $cacheId, $contents): void
+    protected function putCached(string $cacheId, $contents, ?int $seconds = self::ONE_DAY_SECONDS): void
     {
         if (is_null($this->contextId)) {
             return;
         }
 
-        Cache::put(self::getCacheKey($cacheId, $this->contextId), $contents, self::ONE_DAY_SECONDS);
+        $key = self::getCacheKey($cacheId, $this->contextId);
+        if (is_null($seconds)) {
+            Cache::forever($key, $contents);
+            return;
+        }
+
+        Cache::put($key, $contents, $seconds);
+    }
+
+    protected function forgetCached(string $cacheId): void
+    {
+        if (is_null($this->contextId)) {
+            return;
+        }
+
+        Cache::forget(self::getCacheKey($cacheId, $this->contextId));
     }
 
     public function createNativeAPIURI(array $pathParams, array $queryParams = []): string
@@ -354,21 +371,39 @@ abstract class DataverseActions
     {
         $operation = $this->getRequestOperation($method, $uri);
         $options += ['connect_timeout' => 5, 'timeout' => $this->getRequestTimeout($operation)];
+        $isServerRequest = $this->isServerOrigin(new Uri($uri));
+
+        if ($isServerRequest && $operation === 'read' && $this->getCached(self::UNREACHABLE_CACHE_ID)) {
+            $this->logFailure($operation, 'unreachable', null);
+            throw DataverseException::unreachable();
+        }
 
         try {
             $response = $this->client->request($method, $uri, $options);
         } catch (TransferException $e) {
             $exception = DataverseException::fromTransferException($e);
-            error_log(json_encode([
-                'component' => 'dataverse',
-                'operation' => $operation,
-                'category' => $exception->getFailureCategory(),
-                'status' => $this->getResponseStatus($e),
-            ]));
+            if ($isServerRequest && $exception->wasNotSent()) {
+                $this->putCached(self::UNREACHABLE_CACHE_ID, true, self::UNREACHABLE_SECONDS);
+            }
+            $this->logFailure($operation, $exception->getFailureCategory(), $this->getResponseStatus($e));
             throw $exception;
         }
 
+        if ($isServerRequest && $operation !== 'read' && $this->getCached(self::UNREACHABLE_CACHE_ID)) {
+            $this->forgetCached(self::UNREACHABLE_CACHE_ID);
+        }
+
         return $response;
+    }
+
+    private function logFailure(string $operation, string $category, ?int $status): void
+    {
+        error_log(json_encode([
+            'component' => 'dataverse',
+            'operation' => $operation,
+            'category' => $category,
+            'status' => $status,
+        ]));
     }
 
     private function getResponseStatus(TransferException $e): ?int

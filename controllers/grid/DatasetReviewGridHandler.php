@@ -12,6 +12,7 @@ use PKP\security\authorization\internal\ReviewAssignmentRequiredPolicy;
 use PKP\security\authorization\internal\ReviewRoundRequiredPolicy;
 use APP\plugins\generic\dataverse\classes\facades\Repo;
 use APP\plugins\generic\dataverse\controllers\grid\DatasetReviewGridColumn;
+use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\dataverseAPI\DataverseClient;
 
 class DatasetReviewGridHandler extends GridHandler
@@ -62,8 +63,12 @@ class DatasetReviewGridHandler extends GridHandler
         $rowsData = [];
 
         if (!is_null($this->study)) {
-            $dataverseClient = new DataverseClient();
-            $dataset = $dataverseClient->getDatasetActions()->get($this->study->getPersistentId());
+            try {
+                $dataset = (new DataverseClient())->getDatasetActions()->get($this->study->getPersistentId());
+            } catch (DataverseException $e) {
+                $this->setEmptyRowText($e->getUserMessageKey());
+                return [];
+            }
             $submission = $this->getSubmission();
             $selectedDataFilesForReview = (array) $submission->getData('selectedDataFilesForReview');
 

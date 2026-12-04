@@ -151,6 +151,49 @@ class DataStatementSubmissionTest extends DatabaseTestCase
         );
     }
 
+    public function testReasonIsRequiredWhenThePublicationIsEdited(): void
+    {
+        $errors = $this->validatePublicationEdit([
+            'dataStatementTypes' => [DataStatementService::DATA_STATEMENT_TYPE_PUBLICLY_UNAVAILABLE],
+            'dataStatementReason' => ['en' => ' '],
+        ]);
+
+        $this->assertEquals(
+            ['en' => [__('plugins.generic.dataverse.dataStatement.publiclyUnavailable.reason.required')]],
+            $errors['dataStatementReason']
+        );
+    }
+
+    public function testStatementWithoutUrlsOrReasonIsSavedWhenNeitherIsNeeded(): void
+    {
+        $errors = $this->validatePublicationEdit([
+            'dataStatementTypes' => [DataStatementService::DATA_STATEMENT_TYPE_IN_MANUSCRIPT],
+            'dataStatementUrls' => [],
+            'dataStatementReason' => ['en' => ''],
+        ]);
+
+        $this->assertArrayNotHasKey('dataStatementUrls', $errors);
+        $this->assertArrayNotHasKey('dataStatementReason', $errors);
+    }
+
+    public function testReasonOfThePublicationIsKeptWhenOnlyTheUrlsAreEdited(): void
+    {
+        $errors = $this->validatePublicationEdit(
+            ['dataStatementUrls' => [self::REPOSITORY_URL]],
+            '',
+            [
+                'dataStatementTypes' => [
+                    DataStatementService::DATA_STATEMENT_TYPE_REPO_AVAILABLE,
+                    DataStatementService::DATA_STATEMENT_TYPE_PUBLICLY_UNAVAILABLE,
+                ],
+                'dataStatementUrls' => [self::REPOSITORY_URL],
+                'dataStatementReason' => ['en' => 'Has sensitive data'],
+            ]
+        );
+
+        $this->assertArrayNotHasKey('dataStatementReason', $errors);
+    }
+
     public function testCompleteDataStatementIsAccepted(): void
     {
         $errors = $this->validateSubmission([

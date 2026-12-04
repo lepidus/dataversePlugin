@@ -4,9 +4,11 @@
 			{{ title }}
 		</template>
 		<PkpSideModalLayoutBasic>
-			<p>
-				{{ t('plugins.generic.dataverse.researchData.associate.disclaimer') }}
-			</p>
+			<p
+				v-strip-unsafe-html="
+					t('plugins.generic.dataverse.researchData.associate.disclaimer')
+				"
+			></p>
 			<PkpForm
 				v-bind="associateForm"
 				data-cy="dataverse-associate-form"

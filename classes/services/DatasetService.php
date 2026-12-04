@@ -9,6 +9,7 @@ use APP\core\Request;
 use PKP\db\DAORegistry;
 use PKP\security\Role;
 use PKP\mail\Mailable;
+use APP\plugins\generic\dataverse\classes\mail\mailables\DatasetDeleteNotification;
 use Illuminate\Support\Facades\Mail;
 use PKP\notification\Notification;
 use APP\notification\NotificationManager;
@@ -54,6 +55,7 @@ class DatasetService extends DataverseService
         $submissionId = $submission->getId();
         $files = array_values($dataset->getFiles());
 
+        $packager = null;
         try {
             $this->assertCompletedDepositIsAssociated($submissionId);
 
@@ -62,7 +64,9 @@ class DatasetService extends DataverseService
             (new DepositWorkflow(new DepositRepository()))->run(
                 $submissionId,
                 $manifest,
-                fn (): string => $dataverseClient->getDatasetActions()->create($dataset)->getPersistentId(),
+                function () use ($dataverseClient, &$packager): string {
+                    return $dataverseClient->getDatasetActions()->createFromPackage($packager)->getPersistentId();
+                },
                 fn (string $persistentId, int $key): array => $dataverseClient->getDatasetFileActions()->add(
                     $persistentId,
                     $files[$key]->getOriginalFileName(),
@@ -85,6 +89,9 @@ class DatasetService extends DataverseService
                             throw $e;
                         }
                     }
+                },
+                function () use ($dataverseClient, $dataset, &$packager): void {
+                    $packager = $dataverseClient->getDatasetActions()->createPackage($dataset);
                 }
             );
         } catch (UploadNotSentException $e) {
@@ -97,6 +104,8 @@ class DatasetService extends DataverseService
             ];
         } catch (Throwable $e) {
             return $this->reportFailedDeposit($submission, $e);
+        } finally {
+            $packager?->clear();
         }
 
         $this->clearDepositedDrafts($submissionId, $manifest);
@@ -355,7 +364,11 @@ class DatasetService extends DataverseService
         try {
             $storedPersistentId = (new DataverseClient())->getDatasetActions()->findInCurrentCollection($persistentId);
         } catch (DataverseException $e) {
-            return ['status' => DataverseService::STATUS_NOT_FOUND, 'message' => 'plugins.generic.dataverse.error.associate.notFound'];
+            if ($e->getCode() !== DataverseException::AUTH_ERROR_STATUS_CODE && $e->wasRejected() && !$e->wasNotSent()) {
+                return ['status' => DataverseService::STATUS_NOT_FOUND, 'message' => 'plugins.generic.dataverse.error.associate.notFound'];
+            }
+            error_log('Dataverse API error: ' . $e->getMessage());
+            return ['status' => DataverseService::STATUS_UNAVAILABLE, 'message' => $e->getUserMessageKey()];
         }
 
         if (is_null($storedPersistentId)) {
@@ -481,7 +494,7 @@ class DatasetService extends DataverseService
         try {
             $emailTemplate = Repo::emailTemplate()->getByKey(
                 $context->getId(),
-                'DATASET_DELETE_NOTIFICATION'
+                DatasetDeleteNotification::getEmailTemplateKey()
             );
 
             if (is_null($emailTemplate)) {

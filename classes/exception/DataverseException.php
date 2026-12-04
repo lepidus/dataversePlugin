@@ -9,6 +9,7 @@ class DataverseException extends Exception
 {
     public const AUTH_ERROR_STATUS_CODE = 401;
     private const CURL_TIMEOUT_ERRNO = 28;
+    private const CURL_ERRNOS_BEFORE_SENDING = [5, 6, 7, 35];
     private const UNAVAILABLE_STATUS_CODE = 503;
     private const API_ERROR_STATUS_CODES = [400, 403, 404, 409, 422];
     private const AUTHENTICATION_ERROR_MESSAGE = 'plugins.generic.dataverse.error.exception.invalidToken';
@@ -44,6 +45,11 @@ class DataverseException extends Exception
         return self::serviceUnavailable($exception);
     }
 
+    public static function unreachable(): self
+    {
+        return new self(__(self::SERVICE_UNAVAILABLE_MESSAGE), self::UNAVAILABLE_STATUS_CODE);
+    }
+
     private static function serviceUnavailable(TransferException $exception): self
     {
         return new self(
@@ -54,6 +60,11 @@ class DataverseException extends Exception
     }
 
     public function wasRejected(): bool
+    {
+        return $this->hasClientErrorResponse() || $this->wasNotSent();
+    }
+
+    private function hasClientErrorResponse(): bool
     {
         $previous = $this->getPrevious();
         if (
@@ -67,6 +78,28 @@ class DataverseException extends Exception
         $statusCode = $previous->getResponse()->getStatusCode();
 
         return $statusCode >= 400 && $statusCode < 500;
+    }
+
+    public function wasNotSent(): bool
+    {
+        $previous = $this->getPrevious();
+        if (
+            !$previous instanceof TransferException
+            || !method_exists($previous, 'getHandlerContext')
+            || (method_exists($previous, 'hasResponse') && $previous->hasResponse())
+        ) {
+            return false;
+        }
+
+        $handlerContext = $previous->getHandlerContext();
+        $errno = $handlerContext['errno'] ?? null;
+        if (in_array($errno, self::CURL_ERRNOS_BEFORE_SENDING, true)) {
+            return true;
+        }
+
+        return $errno === self::CURL_TIMEOUT_ERRNO
+            && isset($handlerContext['pretransfer_time'])
+            && (float) $handlerContext['pretransfer_time'] === 0.0;
     }
 
     public function getFailureCategory(): string
