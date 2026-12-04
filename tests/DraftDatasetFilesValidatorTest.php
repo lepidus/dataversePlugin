@@ -152,7 +152,7 @@ class DraftDatasetFilesValidatorTest extends PKPTestCase
                 $validator->getMissingFileNames([$readme, $dataZip, $missing], 1)
             );
         } finally {
-            $daos = & DAORegistry::getDAOs();
+            $daos = &DAORegistry::getDAOs();
             if ($previous === null) {
                 unset($daos['TemporaryFileDAO']);
             } else {

@@ -1,5 +1,6 @@
 <?php
 
+use PKP\facades\Locale;
 use PKP\tests\PKPTestCase;
 use APP\core\Application;
 use APP\core\PageRouter;
@@ -12,6 +13,7 @@ use APP\plugins\generic\dataverse\classes\dataverseConfiguration\DefaultAddition
 class DataverseConfigurationTest extends PKPTestCase
 {
     private $dataverseConfiguration;
+    private $previousLocale;
     private $dataverseUrl = 'https://demo.dataverse.org/dataverse/exampleRepository';
     private $apiToken = 'randomToken';
     private $termsOfUse = [
@@ -33,8 +35,16 @@ class DataverseConfigurationTest extends PKPTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->previousLocale = Locale::getLocale();
+        Locale::setLocale('en');
         $this->setupRequest();
         $this->dataverseConfiguration = $this->createTestDataverseConfiguration();
+    }
+
+    protected function tearDown(): void
+    {
+        Locale::setLocale($this->previousLocale);
+        parent::tearDown();
     }
 
     private function setupRequest(): void

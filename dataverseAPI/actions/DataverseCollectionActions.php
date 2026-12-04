@@ -10,11 +10,7 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
 {
     public function get(): DataverseCollection
     {
-        $cache = $this->cacheManager->getFileCache(
-            $this->contextId,
-            'dataverse_collection',
-            [$this, 'cacheDismiss']
-        );
+        $cache = $this->getCache('dataverse_collection');
 
         $dataverseCollection = $cache->getContents();
         $currentCacheTime = time() - $cache->getCacheTime();
@@ -36,11 +32,7 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
 
     public function getRoot(): DataverseCollection
     {
-        $cache = $this->cacheManager->getFileCache(
-            $this->contextId,
-            'root_dataverse_collection',
-            [$this, 'cacheDismiss']
-        );
+        $cache = $this->getCache('root_dataverse_collection');
 
         $rootDataverseCollection = $cache->getContents();
         $currentCacheTime = time() - $cache->getCacheTime();
@@ -62,11 +54,7 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
 
     public function getLicenses(): array
     {
-        $cache = $this->cacheManager->getFileCache(
-            $this->contextId,
-            'dataverse_licenses',
-            [$this, 'cacheDismiss']
-        );
+        $cache = $this->getCache('dataverse_licenses');
 
         $dataverseLicenses = $cache->getContents();
         $currentCacheTime = time() - $cache->getCacheTime();
@@ -98,11 +86,7 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
 
     public function getRequiredMetadata(): array
     {
-        $cache = $this->cacheManager->getFileCache(
-            $this->contextId,
-            'dataverse_required_metadata',
-            [$this, 'cacheDismiss']
-        );
+        $cache = $this->getCache('dataverse_required_metadata');
 
         $dataverseRequiredMetadata = $cache->getContents();
         $currentCacheTime = time() - $cache->getCacheTime();
@@ -119,9 +103,23 @@ class DataverseCollectionActions extends DataverseActions implements DataverseCo
             $dataverseRequiredMetadata = $this->extractRequiredMetadata($metadataBlocks);
 
             $cache->setEntireCache($dataverseRequiredMetadata);
+            $this->getRequiredMetadataFieldNamesCache()->setEntireCache(
+                array_column($this->getFlattenedFields($dataverseRequiredMetadata), 'name')
+            );
         }
 
         return $dataverseRequiredMetadata;
+    }
+
+    public function getRequiredMetadataFieldNames(): array
+    {
+        return $this->getRequiredMetadataFieldNamesCache()->getContents()
+            ?? array_column($this->getFlattenedFields($this->getRequiredMetadata()), 'name');
+    }
+
+    private function getRequiredMetadataFieldNamesCache()
+    {
+        return $this->getCache('dataverse_required_metadata_field_names');
     }
 
     public function publish(): void

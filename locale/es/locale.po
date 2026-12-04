@@ -81,6 +81,9 @@ msgstr "Se requiere seleccionar el evento para publicar los datos de investigaci
 msgid "plugins.generic.dataverse.settings.dataverseUrlRequired"
 msgstr "Se requiere la URL del Dataverse."
 
+msgid "plugins.generic.dataverse.settings.dataverseUrlFormat"
+msgstr "Introduzca la dirección HTTPS completa de la colección de Dataverse, por ejemplo: https://demo.dataverse.org/dataverse/anotherdemo."
+
 msgid "plugins.generic.dataverse.settings.dataverseUrlNotValid"
 msgstr "No se puede conectar a Dataverse. Error devuelto: {$msg}"
 

@@ -1,5 +1,6 @@
 <?php
 
+use APP\core\Application;
 use APP\plugins\generic\dataverse\classes\deposit\DepositRepository;
 use APP\plugins\generic\dataverse\classes\facades\Repo;
 use APP\publication\Publication;
@@ -81,7 +82,7 @@ class DepositRepositoryTest extends DatabaseTestCase
         parent::setUp();
         $submission = new Submission();
         $submission->setData('contextId', 1);
-        $this->submissionId = Repo::submission()->add($submission, new Publication(), DAORegistry::getDAO('JournalDAO')->getById(1));
+        $this->submissionId = Repo::submission()->add($submission, new Publication(), Application::getContextDAO()->getById(1));
     }
 
     protected function getAffectedTables(): array

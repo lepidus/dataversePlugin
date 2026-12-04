@@ -234,4 +234,31 @@ class DataverseSettingsFormTest extends DatabaseTestCase
         $this->assertSame('', $form->getData('apiToken'));
         $this->assertContains(__('plugins.generic.dataverse.settings.tokenRequired'), $form->getErrorsArray());
     }
+
+    public function invalidCollectionUrls(): array
+    {
+        return [
+            'plain HTTP' => ['http://demo.dataverse.org/dataverse/anotherdemo'],
+            'server without a collection' => ['https://demo.dataverse.org/'],
+            'not an address' => ['demo.dataverse.org'],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidCollectionUrls
+     */
+    public function testCollectionUrlMustBeAnHttpsAddressWithAPath(string $dataverseUrl): void
+    {
+        $this->mockPostRequest(array_merge($this->validSettings(), [
+            'dataverseUrl' => $dataverseUrl,
+            'csrfToken' => self::CSRF_TOKEN,
+        ]));
+        $form = new DataverseSettingsForm($this->createMock(DataversePlugin::class), self::CONTEXT_ID);
+        $form->readInputData();
+        $form->validate(false);
+
+        $this->assertFalse($form->isValid());
+        $this->assertArrayHasKey('dataverseUrl', $form->getErrorsArray());
+        $this->assertArrayNotHasKey('apiToken', $form->getErrorsArray());
+    }
 }

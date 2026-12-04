@@ -1,5 +1,6 @@
 <?php
 
+use APP\core\Application;
 use PKP\tests\DatabaseTestCase;
 use APP\submission\Submission;
 use APP\publication\Publication;
@@ -62,7 +63,7 @@ class DraftDatasetFileRepositoryTest extends DatabaseTestCase
 
     private function createSubmission(): int
     {
-        $context = DAORegistry::getDAO('JournalDAO')->getById($this->contextId);
+        $context = Application::getContextDAO()->getById($this->contextId);
 
         $submission = new Submission();
         $submission->setData('contextId', $this->contextId);

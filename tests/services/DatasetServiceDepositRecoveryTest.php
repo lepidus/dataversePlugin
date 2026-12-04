@@ -13,6 +13,7 @@ use APP\plugins\generic\dataverse\classes\facades\Repo;
 use APP\plugins\generic\dataverse\classes\services\DatasetService;
 use APP\plugins\generic\dataverse\dataverseAPI\actions\DatasetActions;
 use APP\plugins\generic\dataverse\dataverseAPI\actions\DatasetFileActions;
+use APP\plugins\generic\dataverse\dataverseAPI\packagers\NativeAPIDatasetPackager;
 use APP\publication\Publication;
 use APP\submission\Submission;
 use Illuminate\Support\Facades\DB;
@@ -62,9 +63,12 @@ class DatasetServiceDepositRecoveryTest extends DatabaseTestCase
             DAORegistry::registerDAO('DataverseConfigurationDAO', $configurationDao);
             $identifier = new DatasetIdentifier();
             $identifier->setPersistentId('doi:10.1234/ABC');
+            $packager = $this->getMockBuilder(NativeAPIDatasetPackager::class)
+                ->disableOriginalConstructor()->onlyMethods(['clear'])->getMock();
             $actions = $this->getMockBuilder(DatasetActions::class)
-                ->disableOriginalConstructor()->onlyMethods(['create'])->getMock();
-            $actions->method('create')->willReturn($identifier);
+                ->disableOriginalConstructor()->onlyMethods(['createPackage', 'createFromPackage'])->getMock();
+            $actions->method('createPackage')->willReturn($packager);
+            $actions->method('createFromPackage')->willReturn($identifier);
             $files = $this->getMockBuilder(DatasetFileActions::class)
                 ->disableOriginalConstructor()->onlyMethods(['add'])->getMock();
             $files->method('add')->willThrowException(

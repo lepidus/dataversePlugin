@@ -1,5 +1,6 @@
 <?php
 
+use APP\core\Application;
 use PKP\tests\DatabaseTestCase;
 use APP\submission\Submission;
 use APP\publication\Publication;
@@ -49,7 +50,7 @@ class DataverseStudyRepositoryTest extends DatabaseTestCase
     private function createSubmission(): int
     {
         $contextId = 1;
-        $context = DAORegistry::getDAO('JournalDAO')->getById($contextId);
+        $context = Application::getContextDAO()->getById($contextId);
 
         $submission = new Submission();
         $submission->setData('contextId', $contextId);

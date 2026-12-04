@@ -2,6 +2,7 @@
 
 namespace APP\plugins\generic\dataverse\classes\deposit;
 
+use APP\plugins\generic\dataverse\classes\exception\DataverseException;
 use APP\plugins\generic\dataverse\classes\exception\UploadNotSentException;
 use RuntimeException;
 
@@ -15,11 +16,20 @@ class DepositWorkflow
         $this->repository = $repository;
     }
 
-    public function run(int $submissionId, array $manifest, callable $create, callable $upload, callable $complete): void
-    {
+    public function run(
+        int $submissionId,
+        array $manifest,
+        callable $create,
+        callable $upload,
+        callable $complete,
+        ?callable $discard = null,
+        ?callable $prepareCreation = null
+    ): void {
         $operation = $this->repository->reserve($submissionId, $manifest);
-        if (json_decode($operation['manifest'], true, 512, JSON_THROW_ON_ERROR) !== $manifest) {
-            throw new RuntimeException('The deposit file selection changed; reconciliation is required.');
+        if ($operation['state'] === 'discarding') {
+            $operation = $this->finishDiscard($submissionId, $operation, $manifest, $discard);
+        } elseif (json_decode($operation['manifest'], true, 512, JSON_THROW_ON_ERROR) !== $manifest) {
+            $operation = $this->adoptManifest($submissionId, $operation, $manifest, $discard);
         }
         if ($operation['state'] === 'complete') {
             return;
@@ -27,8 +37,18 @@ class DepositWorkflow
         $state = $operation['state'];
         $persistentId = $operation['persistent_id'];
         if ($state === 'reserved') {
+            if ($prepareCreation) {
+                $prepareCreation();
+            }
             $this->repository->transition($submissionId, 'reserved', 'creating');
-            $persistentId = $create();
+            try {
+                $persistentId = $create();
+            } catch (DataverseException $e) {
+                if ($e->wasRejected()) {
+                    $this->retireRejectedCreation($submissionId);
+                }
+                throw $e;
+            }
             if (!is_string($persistentId) || $persistentId === '') {
                 throw new RuntimeException('The dataset creation response has no persistent identifier.');
             }
@@ -61,5 +81,58 @@ class DepositWorkflow
         $this->repository->complete($submissionId, function () use ($complete, $persistentId) {
             $complete($persistentId);
         });
+    }
+
+    private function retireRejectedCreation(int $submissionId): void
+    {
+        try {
+            $this->repository->transition($submissionId, 'creating', 'retired');
+        } catch (RuntimeException $e) {
+            error_log('Dataverse deposit of submission ' . $submissionId
+                . ' was rejected, but could not be retired: ' . $e->getMessage());
+        }
+    }
+
+    private function adoptManifest(int $submissionId, array $operation, array $manifest, ?callable $discard): array
+    {
+        $storedManifest = json_decode($operation['manifest'], true, 512, JSON_THROW_ON_ERROR);
+        $encodedManifest = json_encode($manifest, JSON_THROW_ON_ERROR);
+
+        if ($operation['state'] === 'reserved') {
+            $this->repository->transition($submissionId, 'reserved', 'reserved', ['manifest' => $encodedManifest]);
+            return array_merge($operation, ['manifest' => $encodedManifest]);
+        }
+
+        if (
+            $operation['state'] !== 'ready'
+            || !$operation['persistent_id']
+            || !$this->isSameRepository($storedManifest, $manifest)
+            || !$discard
+        ) {
+            throw new RuntimeException('The deposit file selection changed; reconciliation is required.');
+        }
+
+        $this->repository->transition($submissionId, 'ready', 'discarding');
+
+        return $this->finishDiscard($submissionId, $operation, $manifest, $discard);
+    }
+
+    private function finishDiscard(int $submissionId, array $operation, array $manifest, ?callable $discard): array
+    {
+        $storedManifest = json_decode($operation['manifest'], true, 512, JSON_THROW_ON_ERROR);
+        if (!$operation['persistent_id'] || !$this->isSameRepository($storedManifest, $manifest) || !$discard) {
+            throw new RuntimeException('The partial dataset is being discarded; reconciliation is required.');
+        }
+
+        $discard($operation['persistent_id']);
+        $this->repository->transition($submissionId, 'discarding', 'retired');
+
+        return $this->repository->reserve($submissionId, $manifest);
+    }
+
+    private function isSameRepository(array $storedManifest, array $manifest): bool
+    {
+        return array_unique(array_column($storedManifest, 'repository'))
+            === array_unique(array_column($manifest, 'repository'));
     }
 }

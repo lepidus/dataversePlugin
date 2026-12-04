@@ -88,7 +88,14 @@ class DatasetFileActions extends DataverseActions implements DatasetFileActionsI
             ],
         ];
 
-        $response = $this->nativeAPIRequest('POST', $uri, $options);
+        try {
+            $response = $this->nativeAPIRequest('POST', $uri, $options);
+        } catch (DataverseException $e) {
+            if ($e->wasRejected()) {
+                throw new UploadNotSentException($filename, $e);
+            }
+            throw $e;
+        }
         $content = json_decode((string) $response->getBody(), true);
         $files = $content['data']['files'] ?? [];
         if (!is_array($files) || !$files) {
@@ -110,7 +117,7 @@ class DatasetFileActions extends DataverseActions implements DatasetFileActionsI
         }, $files);
     }
 
-    private function waitForIngest(string $persistentId): void
+    public function waitForIngest(string $persistentId): void
     {
         $deadline = hrtime(true) / 1_000_000_000 + static::INGEST_WAIT_TIMEOUT_SECONDS;
         $locksUri = $this->createNativeAPIURI(

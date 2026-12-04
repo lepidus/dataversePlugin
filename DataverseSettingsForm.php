@@ -5,6 +5,7 @@ namespace APP\plugins\generic\dataverse;
 use PKP\form\Form;
 use PKP\plugins\Plugin;
 use APP\core\Application;
+use APP\plugins\generic\dataverse\dataverseAPI\actions\DataverseActions;
 use PKP\cache\CacheManager;
 use PKP\cache\FileCache;
 use APP\template\TemplateManager;
@@ -47,6 +48,13 @@ class DataverseSettingsForm extends Form
             'dataverseUrl',
             FormValidator::FORM_VALIDATOR_REQUIRED_VALUE,
             'plugins.generic.dataverse.settings.dataverseUrlRequired'
+        ));
+        $this->addCheck(new FormValidatorCustom(
+            $this,
+            'dataverseUrl',
+            FormValidator::FORM_VALIDATOR_REQUIRED_VALUE,
+            'plugins.generic.dataverse.settings.dataverseUrlFormat',
+            fn (string $dataverseUrl): bool => $this->isCollectionUrl($dataverseUrl)
         ));
         $this->addCheck(new FormValidator(
             $this,
@@ -124,7 +132,12 @@ class DataverseSettingsForm extends Form
 
     private function hasHttpsServer(DataverseConfiguration $configuration): bool
     {
-        return preg_match('/^https:\/\/[^\/]+\//', $configuration->getDataverseUrl()) === 1;
+        return $this->isCollectionUrl($configuration->getDataverseUrl());
+    }
+
+    private function isCollectionUrl(string $dataverseUrl): bool
+    {
+        return preg_match('/^https:\/\/[^\/]+\//', $dataverseUrl) === 1;
     }
 
     private function getStoredConfiguration(): DataverseConfiguration
@@ -182,6 +195,10 @@ class DataverseSettingsForm extends Form
 
     public function validateConfiguration(): bool
     {
+        if (!$this->isCollectionUrl((string) $this->getData('dataverseUrl'))) {
+            return true;
+        }
+
         $configuration = new DataverseConfiguration();
         $configuration->setDataverseUrl($this->getData('dataverseUrl'));
         $configuration->setApiToken($this->getData('apiToken'));
@@ -229,8 +246,9 @@ class DataverseSettingsForm extends Form
 
     private function flushCache(): void
     {
-        $cache = $this->getCache('dataverse_required_metadata');
-        $cache->flush();
+        $this->getCache('dataverse_required_metadata')->flush();
+        $this->getCache('dataverse_required_metadata_field_names')->flush();
+        $this->getCache(DataverseActions::UNREACHABLE_CACHE_ID)->flush();
     }
 
     private function getCache(string $cacheId)
